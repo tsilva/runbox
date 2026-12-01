@@ -3,12 +3,12 @@
 Runbox reads one `.runbox.yaml` at the Git root, or the selected directory for a
 non-Git service. It is data, never privileged repository code. Unknown fields,
 duplicate keys, aliases, explicit YAML tags, unsupported providers and invalid
-scopes fail explicitly. There is no profile inheritance or environment override.
+scopes fail explicitly. Profiles may select a bundled template with `uses`.
 
 | Top-level field | Meaning |
 | --- | --- |
 | `version: 1` | Required schema version |
-| `profiles` | Named, complete runnable policies |
+| `profiles` | Named inline or templated runnable policies |
 | `default` | Required when runnable profiles exist |
 | `bindings` | Optional source inventories; these grant no runnable access |
 | `brokers` | Optional metadata validated by the separately installed trusted renewal broker |
@@ -22,6 +22,52 @@ Retired `.access.toml`, `.access.local.toml`, `.infisical.yaml`, broker sidecars
 and native `.infisical.json` conflict with a completed migration. They are not
 merged or used as fallbacks. Keep personal configuration ignored locally when
 other contributors do not need it; ordinary app commands should remain independent.
+
+## Use the bundled Sentry reader
+
+The [Sentry reader template](../runbox/resources/templates/sentry-reader-v1.yaml)
+ships in the Runbox archive. Select it directly in `.runbox.yaml`:
+
+```yaml
+version: 1
+default: sentry
+profiles:
+  sentry:
+    uses: sentry-reader@1
+    with:
+      sentry_project: example
+      vault_bundle: example-sentry-read
+      infisical_source_project: 11111111-2222-4333-8444-555555555555
+      pinned_files:
+        - scripts/sentry-issues.mjs
+```
+
+After installing Runbox, create `~/.config/runbox/sentry-reader.json` with
+mode 0600. Replace these examples with metadata for your own provisioned
+Agent Vault and Sentry accounts:
+
+```json
+{
+  "vault_instance": "https://app.infisical.com",
+  "vault_project": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+  "vault_proxy": "127.0.0.1:8283",
+  "source_environment": "dev",
+  "source_path": "/",
+  "sentry_org": "example-org"
+}
+```
+
+Use an existing project-scoped read bundle and a local
+`scripts/sentry-issues.mjs` reader, plus any local files it imports. The
+template fixes the adapter, probe, sandbox, and session duration. Only the four
+inputs shown above are accepted under `with`. Account settings are metadata.
+
+Approve the profile using your reviewed runtime JSON, then use the usual
+offline `runbox --profile sentry check`. Approval binds the repository YAML,
+the bundled template through the release hash, and the resolved profile,
+including effective local settings. Review and reapprove any effective change.
+Template resolution uses installed files only. Repository and URL references
+are unsupported.
 
 ## Profiles and source inventories
 

@@ -123,6 +123,15 @@ composition. Offline checks do not fetch; online checks read and validate only
 the declared settings and report safe counts. Application commands remain
 independent of Runbox. Existing credential-proxy routes retain their policies.
 
+## Bundled profile templates
+
+A profile may use `uses` and `with` to select `sentry-reader@1` directly in
+`.runbox.yaml`. The built-in template owns the command, session lifetime and
+sandbox. Its closed inputs preserve each project's read grant and source pins.
+Each operator supplies their own protected account metadata on the host.
+Approval binds the resolved policy as well as the YAML and release. Inline
+profiles keep their existing approval format. Remote templates remain deferred.
+
 ## Deferred
 
 Additional secret providers and new sandbox engines remain future extensions.

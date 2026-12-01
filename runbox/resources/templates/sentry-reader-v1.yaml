@@ -1,0 +1,28 @@
+provider:
+  type: infisical
+  source: {}
+session:
+  ttl: 10m
+environment:
+  SENTRY_VAULT_TRANSPORT: agent-vault
+  SENTRY_AUTH_TOKEN: sentry_read_public_placeholder
+  SENTRY_BASE_URL: https://sentry.io
+  SENTRY_READER_SCRIPT: scripts/sentry-issues.mjs
+  NODE_USE_ENV_PROXY: '1'
+execution:
+  sandbox: macos-command
+  command: sentry-issues
+  argv: ['{node}', --use-env-proxy, '{release}/resources/sentry-client.mjs', issues]
+  probe-argv: ['{node}', --use-env-proxy, '{release}/resources/sentry-client.mjs', check]
+  arguments: any
+  permissions:
+    read:
+    - directory: '{repo}'
+    - directory: '{node-root}'
+    - file: '{ca-file}'
+    - directory: '{release}/resources'
+    write: []
+    execute: ['{node}']
+    deny-read:
+    - directory: '{repo}/.git'
+    - directory: '{repo}/.internal'

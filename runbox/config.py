@@ -620,6 +620,15 @@ def online_profile(value):
     return result
 
 
+def resolve_profile(declaration):
+    if isinstance(declaration, dict) and "uses" in declaration:
+        from .templates import expand
+
+        declaration = expand(declaration)
+    profile(declaration)
+    return declaration
+
+
 def load(path):
     try:
         require(path.stat().st_size <= 65536, "Configuration exceeds size limit")
@@ -636,7 +645,7 @@ def load(path):
         )
         for name, config in profiles.items():
             word(name)
-            profile(config)
+            profiles[name] = resolve_profile(config)
         require(
             not profiles or value.get("default") in profiles,
             "Default profile is missing",

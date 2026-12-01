@@ -7,7 +7,9 @@ import ssl
 import stat
 from pathlib import Path
 
-from .config import Error, fields, require, retired_configs
+import yaml
+
+from .config import Error, Loader, fields, require, resolve_profile, retired_configs
 
 
 def digest(path):
@@ -313,18 +315,29 @@ def snapshot(root, name, profile, runtime, archive):
         not retired_configs(root),
         "Conflicting legacy/native configuration; finish explicit migration first",
     )
-    regular(root / ".runbox.yaml")
+    config = regular(root / ".runbox.yaml")
+    with config.open("rb") as stream:
+        data = stream.read(65537)
+    require(len(data) <= 65536, "Configuration exceeds size limit")
     result = {
         "version": 1,
         "root": str(root),
         "profile": name,
-        "config-sha256": digest(root / ".runbox.yaml"),
+        "config-sha256": hashlib.sha256(data).hexdigest(),
         "source-sha256": source_pins(root, profile),
         "runtime": runtime,
         "runtime-sha256": runtime_pins(runtime, profile["execution"]["sandbox"]),
         "runbox-sha256": digest(regular(archive)),
         "sandbox-sha256": digest(regular(archive.with_name("staging.sb"))),
     }
+    declaration = yaml.load(data, Loader=Loader).get("profiles", {}).get(name, {})
+    if "uses" in declaration:
+        require(
+            resolve_profile(declaration) == profile,
+            "Resolved profile changed while reviewing its approval",
+        )
+        canonical = json.dumps(profile, sort_keys=True, separators=(",", ":"))
+        result["resolved-profile-sha256"] = hashlib.sha256(canonical.encode()).hexdigest()
     if (
         profile["execution"]["sandbox"] == "macos-command"
         or "command" in profile["execution"]
