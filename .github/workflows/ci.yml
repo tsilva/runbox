@@ -19,6 +19,7 @@ jobs:
       - uses: tsilva/.github/.github/actions/setup-python-uv@8fe53f0c4e69f3a47ffe753516ea1e5b0ebb9b45
         with:
           python-version: '3.11'
+          uv-python: 'true'
           uv-version: '0.11.13'
-      - run: uv --no-config sync --locked --exclude-newer '7 days'
+      - run: uv --no-config sync --locked --managed-python --exclude-newer '7 days'
       - run: uv --no-config run --locked --no-sync python -m unittest discover -s tests
