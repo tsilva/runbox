@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: tsilva/.github/.github/actions/setup-python-uv@8fe53f0c4e69f3a47ffe753516ea1e5b0ebb9b45
+        with:
+          python-version: '3.11'
+          uv-version: '0.11.13'
+      - run: uv --no-config sync --locked --exclude-newer '7 days'
+      - run: uv --no-config run --locked --no-sync python -m unittest discover -s tests
