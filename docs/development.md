@@ -1,12 +1,12 @@
 # Development
 
 ```sh
-uv --no-config sync --locked --exclude-newer '7 days'
-uv --no-config run --locked --exclude-newer '7 days' python -m unittest discover -v
-uv --no-config run --locked --exclude-newer '7 days' python scripts/build.py
+uv --no-config sync --locked --exclude-newer '24 hours'
+uv --no-config run --locked --exclude-newer '24 hours' python -m unittest discover -v
+uv --no-config run --locked --exclude-newer '24 hours' python scripts/build.py
 ```
 
-The dependency lock excludes packages newer than seven days. The archive bundles
+The dependency lock excludes packages newer than 24 hours. The archive bundles
 the locked pure-Python PyYAML implementation and license, with fixed ZIP timestamps
 for reproducibility. A second build must produce identical archive/policy hashes.
 Install only a reviewed build; checksums detect drift, not source authenticity.

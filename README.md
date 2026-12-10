@@ -31,9 +31,9 @@ Infisical CLI. Use an authenticated repository URL when access requires it.
 ```sh
 git clone https://github.com/tsilva/runbox.git
 cd runbox
-uv --no-config sync --locked --exclude-newer '7 days'
-uv --no-config run --locked --exclude-newer '7 days' python scripts/build.py
-uv --no-config run --locked --exclude-newer '7 days' python scripts/install.py --python /absolute/persistent/python3
+uv --no-config sync --locked --exclude-newer '24 hours'
+uv --no-config run --locked --exclude-newer '24 hours' python scripts/build.py
+uv --no-config run --locked --exclude-newer '24 hours' python scripts/install.py --python /absolute/persistent/python3
 runbox --version
 ```
 
