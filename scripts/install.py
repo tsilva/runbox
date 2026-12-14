@@ -39,6 +39,11 @@ def main():
         required=True,
         help="Reviewed, persistent Python 3.11+ executable",
     )
+    parser.add_argument(
+        "--no-activate",
+        action="store_true",
+        help="Install a protected release without changing the default runbox command",
+    )
     opts = parser.parse_args()
     source, python = opts.build.resolve(), opts.python.resolve()
     if not python.is_file() or not os.access(python, os.X_OK):
@@ -75,11 +80,12 @@ def main():
         if not destination.exists():
             shutil.copyfile(source / name, destination)
             destination.chmod(0o600)
-    binary = Path.home() / ".local/bin/runbox"
-    binary.parent.mkdir(parents=True, exist_ok=True)
-    if binary.exists() or binary.is_symlink():
-        if not binary.is_symlink() or not binary.resolve().is_relative_to(releases):
-            raise SystemExit("Refusing to replace an unrelated runbox command")
+    if not opts.no_activate:
+        binary = Path.home() / ".local/bin/runbox"
+        binary.parent.mkdir(parents=True, exist_ok=True)
+        if binary.exists() or binary.is_symlink():
+            if not binary.is_symlink() or not binary.resolve().is_relative_to(releases):
+                raise SystemExit("Refusing to replace an unrelated runbox command")
     archive = release / "runbox.pyz"
     code = (
         "import hashlib,runpy,sys; from pathlib import Path; "
@@ -97,6 +103,9 @@ def main():
         + ' --invocation "$0" "$@"\n'
     )
     launcher.chmod(0o700)
+    if opts.no_activate:
+        print(launcher)
+        return
     temporary = binary.with_name(".runbox-install-" + str(os.getpid()))
     try:
         temporary.symlink_to(launcher)

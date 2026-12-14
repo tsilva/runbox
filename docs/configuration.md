@@ -69,6 +69,40 @@ including effective local settings. Review and reapprove any effective change.
 Template resolution uses installed files only. Repository and URL references
 are unsupported.
 
+## Use the bundled Sentry writer
+
+`sentry-writer@1` uses the same protected account metadata as the reader.
+Select it with the Sentry project and a dedicated Agent Vault access bundle:
+
+```yaml
+profiles:
+  sentry-write:
+    uses: sentry-writer@1
+    with:
+      sentry_project: example
+      vault_bundle: example-sentry-write
+```
+
+In Agent Vault, give the writer bundle only the reviewed Sentry HTTP service.
+Limit it to GET and PUT on `/api/0/projects/<org>/<project>/issues/` at
+`sentry.io`, with a separate issue-write credential. Give the Sentry token
+`event:read` and `event:write` for issue lookup and updates. Only the Runbox
+writer sends the request body and the single issue ID. Use a separate bundle
+from the reader and release jobs.
+
+Approve the writer profile with its reviewed Node runtime. Check it with
+`runbox --profile sentry-write check --online`, which only performs a bounded
+read. Each write requires the explicit profile and the issue's Sentry short ID:
+
+```sh
+runbox --profile sentry-write run -- sentry-issue-write EXAMPLE-1 status resolved
+runbox --profile sentry-write run -- sentry-issue-write EXAMPLE-1 assign team:123
+```
+
+The other supported statuses are `unresolved` and `ignored`. Assignments take
+an explicit Sentry user or team ID. If an update cannot be confirmed, check the
+issue before trying again.
+
 ## Profiles and source inventories
 
 Each profile requires `provider`, `session`, `environment` and `execution`.
@@ -78,7 +112,14 @@ Optional `http`, `services`, `probe` and `ready` add reviewed behavior. `ready: 
 blocks ordinary execution before authentication; it does not establish that an
 upstream route works merely because its metadata parses.
 
-The initial provider is `type: infisical`, with `instance`, `project-id` and
+Omitting `provider.type` selects `runvault`. An explicit `type: runvault` does
+the same. Use `https://app.infisical.com` as the compatibility origin. A local
+Runvault issuer authenticates the launcher through its private Unix socket.
+Its policy must match the selected project, bundle, proxy, CA and lifetime.
+Native login profiles, delegated workers and SSH tunnels require their own
+explicitly supported provider. An unavailable issuer stops the command.
+
+Existing `type: infisical` profiles retain the native CLI, with `instance`, `project-id` and
 `access-bundle`. The instance is an HTTPS origin. The project identifies Agent
 Vault. Optional `source` retains a different Secret Manager `project-id`,
 `environment` and absolute `secret-path`; it never authorizes retrieving values.
@@ -143,8 +184,12 @@ never its private key.
 
 ## Machine runtime and approvals
 
-Keep the runtime JSON outside the checkout and owner-only. Required fields are
-`infisical`, `ca-file` and `ca-fingerprint`. Optional fields are:
+Keep the runtime JSON outside the checkout and owner-only. Both brokers require
+`ca-file` and `ca-fingerprint`. Runvault requires the absolute `runvault`
+executable and `runvault-socket` path under a private directory. Native Infisical
+profiles require the `infisical` executable instead. A runtime cannot contain
+both. Offline verification checks the pins without opening the socket.
+Optional fields are:
 
 | Field | Verification |
 | --- | --- |

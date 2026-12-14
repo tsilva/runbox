@@ -1,0 +1,404 @@
+{
+  "server_name": "waxon-vault",
+  "transport": "sdk",
+  "placeholder": "waxon_mcp_public_placeholder",
+  "auth_environment": "WAXON_MCP_TOKEN",
+  "ca_environment": "WAXON_MCP_CA",
+  "argument_rules": {
+    "validate_input_schema": true
+  },
+  "forbidden_environment": [
+    "OPENROUTER_API_KEY",
+    "AGENTBRIDGE_API_KEY",
+    "DATABASE_URL",
+    "DATABASE_URL_UNPOOLED",
+    "CLERK_SECRET_KEY",
+    "NEON_REALTIME_SECRET",
+    "INFISICAL_TOKEN",
+    "INFISICAL_CLIENT_SECRET",
+    "BWS_ACCESS_TOKEN"
+  ],
+  "catalog": [
+    {
+      "name": "search_questions",
+      "title": "Search Waxon questions",
+      "description": "Find questions in the authenticated learner's Library using relevance-ranked text and, when enabled, semantic retrieval. Omit query to list recent questions. Use check_questions before adding questions.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "query": {"type": "string", "maxLength": 500},
+          "limit": {"default": 20, "type": "integer", "minimum": 1, "maximum": 50}
+        }
+      },
+      "annotations": {"readOnlyHint": true, "openWorldHint": false},
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {"type": "string"},
+                "prompt": {"type": "string"},
+                "referenceAnswer": {"type": "string"},
+                "lifecycle": {"type": "string", "enum": ["active", "flagged", "archived"]},
+                "flags": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "origin": {
+                        "type": "string",
+                        "enum": ["waxon_validation", "learner"]
+                      },
+                      "reasons": {"type": "array", "items": {"type": "string"}},
+                      "detail": {"type": ["string", "null"]},
+                      "createdAt": {"type": "string"},
+                      "resolvedAt": {"type": ["string", "null"]}
+                    },
+                    "required": [
+                      "origin",
+                      "reasons",
+                      "detail",
+                      "createdAt",
+                      "resolvedAt"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "updatedAt": {"type": "string"},
+                "matchTypes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": ["exact", "full_text", "trigram", "semantic"]
+                  }
+                },
+                "exactPrompt": {"type": "boolean"},
+                "lexicalRank": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {"type": "null"}
+                  ]
+                },
+                "semanticRank": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {"type": "null"}
+                  ]
+                },
+                "combinedRank": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "trigramSimilarity": {"type": ["number", "null"]},
+                "semanticSimilarity": {"type": ["number", "null"]}
+              },
+              "required": [
+                "id",
+                "prompt",
+                "referenceAnswer",
+                "lifecycle",
+                "flags",
+                "updatedAt"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "searchMode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["lexical", "hybrid", "lexical_fallback"]
+              },
+              {"type": "null"}
+            ]
+          },
+          "signals": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "exact": {"type": "boolean"},
+                  "lexical": {"type": "boolean"},
+                  "semantic": {"type": "boolean"}
+                },
+                "required": ["exact", "lexical", "semantic"],
+                "additionalProperties": false
+              },
+              {"type": "null"}
+            ]
+          }
+        },
+        "required": ["questions", "searchMode", "signals"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "check_questions",
+      "title": "Check questions before adding",
+      "description": "Call before add_questions. A duplicate asks for the same recall target, not merely the same topic. Reuse, replace, or restore an exact or clearly equivalent existing Question. A related Question asking for a different fact, direction, condition, or explanation is distinct. Advice is read-only and semantic matches require your comparison.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "items": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "candidateId": {"type": "string", "minLength": 1, "maxLength": 200},
+                "prompt": {"type": "string", "minLength": 1, "maxLength": 16384},
+                "referenceAnswer": {"type": "string", "maxLength": 65536}
+              },
+              "required": ["candidateId", "prompt", "referenceAnswer"]
+            }
+          },
+          "limitPerItem": {"default": 5, "type": "integer", "minimum": 1, "maximum": 10}
+        },
+        "required": ["items"]
+      },
+      "annotations": {"readOnlyHint": true, "openWorldHint": false},
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "candidateId": {"type": "string"},
+                "advisory": {
+                  "type": "string",
+                  "enum": [
+                    "exact_duplicate",
+                    "review_similar",
+                    "no_close_match",
+                    "search_incomplete"
+                  ]
+                },
+                "searchMode": {
+                  "type": "string",
+                  "enum": ["lexical", "hybrid", "lexical_fallback"]
+                },
+                "signals": {
+                  "type": "object",
+                  "properties": {
+                    "exact": {"type": "boolean"},
+                    "lexical": {"type": "boolean"},
+                    "semantic": {"type": "boolean"}
+                  },
+                  "required": ["exact", "lexical", "semantic"],
+                  "additionalProperties": false
+                },
+                "matches": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "origin": {"type": "string", "enum": ["bank", "batch"]},
+                      "id": {"type": "string"},
+                      "candidateId": {"type": ["string", "null"]},
+                      "prompt": {"type": "string"},
+                      "referenceAnswer": {"type": "string"},
+                      "lifecycle": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": ["active", "flagged", "archived"]
+                          },
+                          {"type": "null"}
+                        ]
+                      },
+                      "flags": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "origin": {
+                              "type": "string",
+                              "enum": ["waxon_validation", "learner"]
+                            },
+                            "reasons": {"type": "array", "items": {"type": "string"}},
+                            "detail": {"type": ["string", "null"]},
+                            "createdAt": {"type": "string"},
+                            "resolvedAt": {"type": ["string", "null"]}
+                          },
+                          "required": [
+                            "origin",
+                            "reasons",
+                            "detail",
+                            "createdAt",
+                            "resolvedAt"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "updatedAt": {"type": ["string", "null"]},
+                      "matchTypes": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": ["exact", "full_text", "trigram", "semantic"]
+                        }
+                      },
+                      "exactPrompt": {"type": "boolean"},
+                      "lexicalRank": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {"type": "null"}
+                        ]
+                      },
+                      "semanticRank": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {"type": "null"}
+                        ]
+                      },
+                      "combinedRank": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "trigramSimilarity": {"type": ["number", "null"]},
+                      "semanticSimilarity": {"type": ["number", "null"]}
+                    },
+                    "required": [
+                      "origin",
+                      "id",
+                      "candidateId",
+                      "prompt",
+                      "referenceAnswer",
+                      "lifecycle",
+                      "flags",
+                      "updatedAt",
+                      "matchTypes",
+                      "exactPrompt",
+                      "lexicalRank",
+                      "semanticRank",
+                      "combinedRank",
+                      "trigramSimilarity",
+                      "semanticSimilarity"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": ["candidateId", "advisory", "searchMode", "signals", "matches"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["results"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "add_questions",
+      "title": "Add Waxon questions",
+      "description": "Atomically add up to 50 standalone questions to the authenticated learner's Library. Results distinguish Active creation, validation Flagging, idempotent replay, and exact duplicate retention. A duplicate with answerStandardConflict=true retains the existing Question identity and should be inspected or replaced deliberately. Call check_questions first and compare any review_similar matches by recall target; similarity never blocks add.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "idempotencyKey": {"type": "string", "minLength": 1, "maxLength": 200},
+          "items": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "prompt": {"type": "string", "maxLength": 16384},
+                "referenceAnswer": {"type": "string", "maxLength": 65536}
+              },
+              "required": ["prompt", "referenceAnswer"]
+            }
+          }
+        },
+        "required": ["idempotencyKey", "items"]
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {"type": "string"},
+                "status": {"type": "string", "enum": ["created", "existing"]},
+                "outcome": {
+                  "type": "string",
+                  "enum": [
+                    "created_active",
+                    "created_flagged",
+                    "idempotent_replay",
+                    "exact_duplicate"
+                  ]
+                },
+                "lifecycle": {"type": "string", "enum": ["active", "flagged", "archived"]},
+                "flags": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "origin": {
+                        "type": "string",
+                        "enum": ["waxon_validation", "learner"]
+                      },
+                      "reasons": {"type": "array", "items": {"type": "string"}}
+                    },
+                    "required": ["origin", "reasons"],
+                    "additionalProperties": false
+                  }
+                },
+                "answerStandardConflict": {"type": "boolean"}
+              },
+              "required": [
+                "id",
+                "status",
+                "outcome",
+                "lifecycle",
+                "flags",
+                "answerStandardConflict"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["results"],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

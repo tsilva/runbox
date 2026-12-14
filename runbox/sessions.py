@@ -19,14 +19,18 @@ from uuid import UUID
 from .config import fields, require, word
 
 
-def duration(value):
+def duration(value, *, max_hours=8):
     require(
         isinstance(value, str) and re.fullmatch(r"[1-9][0-9]*[mh]", value),
         "Invalid delegated session duration",
     )
     seconds = int(value[:-1]) * (60 if value[-1] == "m" else 3600)
-    require(60 <= seconds <= 8 * 3600, "Delegated session duration exceeds its bound")
+    require(60 <= seconds <= max_hours * 3600, "Delegated session duration exceeds its bound")
     return seconds
+
+
+def worker_duration(value):
+    return duration(value, max_hours=24)
 
 
 def expiry(value, maximum):
@@ -107,7 +111,7 @@ def validate(session):
             ),
         )
         word(worker["access-bundle"])
-        duration(worker["ttl"])
+        worker_duration(worker["ttl"])
         address(worker["proxy"])
         variable(worker["capability-variable"])
         variable(worker["context-variable"])
@@ -138,18 +142,19 @@ def safe_output(line):
     return re.sub(r"agv_[A-Za-z0-9_.%+-]+", "<vault-session>", value)
 
 
-def _native(profile, runtime, arguments):
+class LoginRequired(ValueError):
+    """The native CLI reported a missing or expired interactive login."""
+
+
+def _native(profile, runtime, arguments, *, timeout=65, token=None):
+    from .providers import native_prefix
+
     provider = profile["provider"]
     require(
-        provider["type"] == "infisical", "Provider does not support delegated sessions"
+        provider["type"] in ("infisical", "runvault"), "Provider does not support delegated sessions"
     )
     argv = [
-        runtime["infisical"],
-        *(
-            ["--profile=" + provider["login-profile"]]
-            if "login-profile" in provider
-            else []
-        ),
+        *native_prefix(provider, runtime),
         "agent-vault",
         "sessions",
         *arguments,
@@ -157,15 +162,24 @@ def _native(profile, runtime, arguments):
         "--silent",
         "--telemetry=false",
     ]
+    environment = {"HOME": os.path.expanduser("~"), "PATH": "/usr/bin:/bin"}
+    if token is not None:
+        environment["INFISICAL_AGENT_VAULT_SESSION_TOKEN"] = token
     try:
         result = subprocess.run(
             argv,
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
-            timeout=65,
-            env={"HOME": os.path.expanduser("~"), "PATH": "/usr/bin:/bin"},
+            timeout=timeout,
+            env=environment,
             cwd="/",
         )
+        if result.returncode and any(
+            "your Infisical login has expired or is missing" in stream
+            for stream in (result.stdout, result.stderr)
+        ):
+            raise LoginRequired("Infisical CLI sign-in required. Sign in, then retry.")
         require(
             result.returncode == 0,
             "Delegated session operation failed; private diagnostics withheld",
@@ -264,7 +278,7 @@ class Prepared:
                     and re.fullmatch(r"agv_[A-Za-z0-9_.-]+", token),
                     "Unexpected delegated session capability",
                 )
-                expiry(value["expiresAt"], duration(worker["ttl"]))
+                expiry(value["expiresAt"], worker_duration(worker["ttl"]))
                 capability = (
                     "http://x-agent-vault:"
                     + quote(token, safe="")
@@ -367,7 +381,7 @@ def dynamic_environment(profile):
             and len(context["expires_at"]) <= 64,
             "Unreviewed delegated session context",
         )
-        expiry(context["expires_at"], duration(worker["ttl"]))
+        expiry(context["expires_at"], worker_duration(worker["ttl"]))
     except (KeyError, TypeError, ValueError):
         # This fixed error also covers malformed proxy ports and JSON; no reflected input.
         raise ValueError(

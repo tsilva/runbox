@@ -17,6 +17,9 @@ exact string or `{pattern: '[0-9]{9}'}`. Patterns use full matching, flat charac
 classes and literals; groups, alternation and backreferences are excluded. Input
 length is bounded. Prefer an exact policy whenever the existing command has one.
 
+`explicit-profile: true` requires `--profile NAME` when running the command,
+even when its arguments uniquely identify the profile.
+
 `integrity.files` lists relative source files; `integrity.directories` includes
 complete reviewed source trees, excluding bytecode. Symlinked source is rejected.
 Dependency installations require separate runtime review. Optional `dependencies`
@@ -268,7 +271,9 @@ requires normal managed-SSH recovery before that endpoint can be reused.
 
 Optional `session.worker` creates a
 separately scoped, finite delegated session for explicit command prefixes. The
-capability travels only through validated environment fields. It is revoked if
+worker's explicitly approved `ttl` can range from `1m` to `24h`. The operator
+session still has its own `8h` limit. The worker capability travels only through
+validated environment fields. It is revoked if
 startup was never attempted; after admission may have been attempted, finite expiry
 and the domain workload own its lifetime. A lost acknowledgement cannot justify
 terminating an admitted workload.

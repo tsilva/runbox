@@ -113,9 +113,11 @@ def execution_source_pins(root, execution):
 
 
 def runtime_pins(runtime, sandbox):
+    local = "runvault" in runtime
+    broker = "runvault" if local else "infisical"
     fields(
         runtime,
-        ("infisical", "ca-file", "ca-fingerprint"),
+        (broker, "ca-file", "ca-fingerprint", *(("runvault-socket",) if local else ())),
         (
             "python",
             "python-root",
@@ -136,7 +138,18 @@ def runtime_pins(runtime, sandbox):
             set(("python", "python-root", "venv")) <= set(runtime),
             "Python runtime is required",
         )
-    paths = ["infisical", "ca-file"]
+    if local:
+        socket = Path(runtime["runvault-socket"])
+        require(socket.is_absolute() and socket.resolve() == socket, "Invalid Runvault socket")
+        directory(socket.parent)
+        if socket.exists():
+            info = socket.lstat()
+            require(
+                stat.S_ISSOCK(info.st_mode) and info.st_uid == os.getuid()
+                and not info.st_mode & 0o077,
+                "Invalid Runvault socket owner or permissions",
+            )
+    paths = [broker, "ca-file"]
     if "python" in runtime:
         python = Path(runtime["python"])
         root = Path(runtime["python-root"])
@@ -197,7 +210,10 @@ def runtime_pins(runtime, sandbox):
                     "ca-file",
                     "ca-fingerprint",
                     "ca-base64",
+                    "ca-sha256",
                     "infisical",
+                    "runvault",
+                    "runvault-socket",
                 },
                 "Reserved runtime substitution",
             )
@@ -307,6 +323,10 @@ def runtime_tree_digest(root):
 
 
 def snapshot(root, name, profile, runtime, archive):
+    require(
+        (profile.get("provider", {}).get("type") == "runvault") == ("runvault" in runtime),
+        "The approved executable must match the selected broker",
+    )
     require(
         not runtime.get("shared-tunnel", False) or "tunnel" in profile.get("session", {}),
         "Shared tunnels require a reviewed managed SSH route",

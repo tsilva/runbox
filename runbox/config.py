@@ -171,7 +171,16 @@ def infisical(value):
         )
 
 
-PROVIDERS = {"infisical": infisical}
+def runvault(value):
+    infisical(value)
+    require(
+        value["instance"] == "https://app.infisical.com"
+        and "login-profile" not in value,
+        "Runvault requires the supported origin and a private issuer socket",
+    )
+
+
+PROVIDERS = {"infisical": infisical, "runvault": runvault}
 
 
 def argument_policy(value):
@@ -246,6 +255,11 @@ def profile(value):
     session = fields(
         value["session"], ("ttl", "proxy"), ("tunnel", "worker", "renewal")
     )
+    if provider["type"] == "runvault":
+        require(
+            not ({"worker", "tunnel"} & session.keys()),
+            "Runvault does not support worker delegation or SSH tunnels",
+        )
     if "tunnel" in session or "worker" in session:
         from .sessions import validate
 
@@ -625,6 +639,10 @@ def resolve_profile(declaration):
         from .templates import expand
 
         declaration = expand(declaration)
+    if isinstance(declaration, dict) and isinstance(declaration.get("provider"), dict):
+        provider = declaration["provider"]
+        if "type" not in provider:
+            declaration = {**declaration, "provider": {**provider, "type": "runvault"}}
     profile(declaration)
     return declaration
 

@@ -35,6 +35,7 @@ def validate(execution):
             "sanitize-output",
             "stderr",
             "readiness",
+            "explicit-profile",
         ),
     )
     word(execution["command"])
@@ -50,6 +51,10 @@ def validate(execution):
                 "Invalid fixed command vector",
             )
     argument_policy(execution["arguments"])
+    require(
+        type(execution.get("explicit-profile", False)) is bool,
+        "Invalid profile selection policy",
+    )
     if "readiness" in execution:
         from .readiness import validate
 
@@ -413,6 +418,8 @@ def substitutions(root, runtime, archive, workspace=None):
             "Expected only the reviewed public CA",
         )
         values["ca-base64"] = base64.b64encode(pem).decode()
+        if "ca-fingerprint" in runtime:
+            values["ca-sha256"] = runtime["ca-fingerprint"].removeprefix("SHA256:").replace(":", "").lower()
     for kind in ("files", "directories"):
         values.update(
             {key: entry["path"] for key, entry in runtime.get(kind, {}).items()}
@@ -472,10 +479,19 @@ def compile_policy(execution, values, proxy):
         + ")",
         '(deny mach-lookup (global-name "com.apple.securityd") (global-name "com.apple.securityd.xpc"))',
         "(deny network*)",
-        "(allow network-outbound (remote tcp "
-        + json.dumps("localhost:" + proxy.rsplit(":", 1)[1])
-        + "))",
     ]
+    if proxy is None:
+        permissions = {
+            key: value
+            for key, value in permissions.items()
+            if key not in ("network", "workspace-ipc", "listen", "listen-ports")
+        }
+    else:
+        lines.append(
+            "(allow network-outbound (remote tcp "
+            + json.dumps("localhost:" + proxy.rsplit(":", 1)[1])
+            + "))"
+        )
     for endpoint in permissions.get("network", []):
         lines.append(
             "(allow network-outbound (remote tcp " + json.dumps(endpoint) + "))"
@@ -562,7 +578,8 @@ def workspace_ipc(values):
     return home
 
 
-def command(root, profile, runtime, archive, mode, arguments, workspace=None):
+def command(root, profile, runtime, archive, mode, arguments, workspace=None, *,
+            network=True):
     execution = profile["execution"]
     sandboxed = execution["sandbox"] == "macos-command"
     require(
@@ -638,7 +655,7 @@ def command(root, profile, runtime, archive, mode, arguments, workspace=None):
         [
             "/usr/bin/sandbox-exec",
             "-p",
-            compile_policy(execution, values, profile["session"]["proxy"]),
+            compile_policy(execution, values, profile["session"]["proxy"] if network else None),
         ]
         if sandboxed
         else []

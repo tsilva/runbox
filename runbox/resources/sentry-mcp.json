@@ -1,0 +1,3493 @@
+{
+  "server_name": "sentry-vault",
+  "transport": "stdlib",
+  "placeholder": "sentry_mcp_public_placeholder",
+  "auth_environment": "SENTRY_MCP_AUTH",
+  "ca_environment": "SENTRY_MCP_CA",
+  "argument_rules": {
+    "optional_values": {
+      "regionUrl": [
+        null,
+        "https://de.sentry.io",
+        "https://us.sentry.io"
+      ]
+    },
+    "https_domain_suffixes": {
+      "issueUrl": [
+        "sentry.io"
+      ]
+    },
+    "tools": {
+      "update_issue": {
+        "allowed_fields": [
+          "ignoreCount",
+          "ignoreDurationMinutes",
+          "ignoreMode",
+          "ignoreUserCount",
+          "ignoreUserWindowMinutes",
+          "ignoreWindowMinutes",
+          "inCommit",
+          "inCommitRepository",
+          "inRelease",
+          "issueId",
+          "issueUrl",
+          "organizationSlug",
+          "regionUrl",
+          "status"
+        ],
+        "required_values": {
+          "status": [
+            "resolved",
+            "unresolved",
+            "ignored"
+          ]
+        },
+        "conditional_values": [
+          {
+            "when": {
+              "status": "ignored"
+            },
+            "require": {
+              "ignoreMode": [
+                "untilEscalating",
+                "forDuration",
+                "untilOccurrenceCount",
+                "untilUserCount"
+              ]
+            }
+          }
+        ],
+        "project_schema": true
+      },
+      "search_traces": {
+        "allowed_fields": [
+          "organizationSlug",
+          "query",
+          "fields",
+          "sort",
+          "projectSlug",
+          "period",
+          "regionUrl",
+          "limit",
+          "fresh"
+        ],
+        "project_schema": true
+      },
+      "search_errors": {
+        "allowed_fields": [
+          "organizationSlug",
+          "query",
+          "fields",
+          "sort",
+          "projectSlug",
+          "period",
+          "regionUrl",
+          "limit",
+          "fresh"
+        ],
+        "project_schema": true
+      }
+    }
+  },
+  "catalog": [
+    {
+      "name": "whoami",
+      "title": "Who Am I",
+      "description": "Identify the authenticated Sentry user: name and email.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {"fresh": {"description": "Bypass cached reads.", "type": "boolean"}}
+      },
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": true},
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "user": {
+            "type": "object",
+            "properties": {
+              "id": {"type": "string"},
+              "name": {"type": ["string", "null"]},
+              "email": {"type": "string"}
+            },
+            "required": ["id", "name", "email"]
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {"type": "string"},
+                "name": {"type": ["string", "null"]},
+                "email": {"type": "string"}
+              },
+              "required": ["id", "name", "email"]
+            }
+          },
+          "sessionConstraints": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "organizationSlug": {"type": "string"},
+                  "projectSlug": {"type": "string"},
+                  "regionUrl": {"type": "string"}
+                }
+              },
+              {"type": "null"}
+            ]
+          }
+        },
+        "required": ["user", "sessionConstraints"]
+      }
+    },
+    {
+      "name": "find_organizations",
+      "title": "Find Organizations",
+      "description": "List or search the Sentry organizations the user can access. Returns each organization's slug and region URL, which other Sentry tools take, plus its web URL; 25 per page.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "query": {
+            "default": null,
+            "anyOf": [{"type": "string", "description": "Filter by name or slug."}, {"type": "null"}]
+          },
+          "cursor": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "`nextCursor` from the previous page. Keep the other inputs the same."
+              },
+              {"type": "null"}
+            ]
+          },
+          "fresh": {"description": "Bypass cached reads.", "type": "boolean"}
+        }
+      },
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": true},
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "organizations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slug": {"type": "string"},
+                "webUrl": {"anyOf": [{"type": "string", "format": "uri"}, {"type": "null"}]},
+                "regionUrl": {"anyOf": [{"type": "string", "format": "uri"}, {"type": "null"}]}
+              },
+              "required": ["slug", "webUrl", "regionUrl"]
+            }
+          },
+          "hasMore": {"type": "boolean"},
+          "nextCursor": {"type": ["string", "null"]}
+        },
+        "required": ["organizations", "hasMore", "nextCursor"]
+      }
+    },
+    {
+      "name": "find_projects",
+      "title": "Find Projects",
+      "description": "List or search projects in a Sentry organization. Returns project slugs, 25 per page.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "organizationSlug": {
+            "type": "string",
+            "description": "The organization slug, from `find_organizations`. In `org/project` notation, the part before the slash."
+          },
+          "regionUrl": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "The organization's region URL from `find_organizations`, e.g. `https://us.sentry.io`. Omit for self-hosted Sentry."
+              },
+              {"type": "null"}
+            ]
+          },
+          "query": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Filter by name or slug, or pass a numeric project ID."
+              },
+              {"type": "null"}
+            ]
+          },
+          "cursor": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "`nextCursor` from the previous page. Keep the other inputs the same."
+              },
+              {"type": "null"}
+            ]
+          },
+          "fresh": {"description": "Bypass cached reads.", "type": "boolean"}
+        }
+      },
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": true},
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {"slug": {"type": "string"}},
+              "required": ["slug"]
+            }
+          },
+          "hasMore": {"type": "boolean"},
+          "nextCursor": {"type": ["string", "null"]}
+        },
+        "required": ["projects", "hasMore", "nextCursor"]
+      }
+    },
+    {
+      "name": "find_releases",
+      "title": "Find Releases",
+      "description": "List or search releases (deployed versions) in a Sentry organization or project. Returns each release's dates, new issue count, last commit, and last deploy. Returns at most 25 releases with no next page; narrow by project or version to see others.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "organizationSlug": {
+            "type": "string",
+            "description": "The organization slug, from `find_organizations`. In `org/project` notation, the part before the slash."
+          },
+          "regionUrl": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "The organization's region URL from `find_organizations`, e.g. `https://us.sentry.io`. Omit for self-hosted Sentry."
+              },
+              {"type": "null"}
+            ]
+          },
+          "projectSlug": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "The project slug, or lowercase `all` for every project."
+              },
+              {"type": "null"}
+            ]
+          },
+          "query": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Substring of the release version, such as a commit SHA prefix."
+              },
+              {"type": "null"}
+            ]
+          },
+          "fresh": {"description": "Bypass cached reads.", "type": "boolean"}
+        }
+      },
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": true},
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "releases": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "version": {"type": "string"},
+                "dateCreated": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "dateReleased": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    {"type": "null"}
+                  ]
+                },
+                "firstEvent": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    {"type": "null"}
+                  ]
+                },
+                "lastEvent": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    {"type": "null"}
+                  ]
+                },
+                "newIssues": {"type": "number"},
+                "projects": {"type": "array", "items": {"type": "string"}},
+                "lastCommit": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {"type": "string"},
+                        "message": {"type": ["string", "null"]},
+                        "author": {"type": ["string", "null"]},
+                        "dateCreated": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        }
+                      },
+                      "required": ["id", "message", "author", "dateCreated"]
+                    },
+                    {"type": "null"}
+                  ]
+                },
+                "lastDeploy": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {"type": "string"},
+                        "environment": {"type": ["string", "null"]},
+                        "dateStarted": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            {"type": "null"}
+                          ]
+                        },
+                        "dateFinished": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            {"type": "null"}
+                          ]
+                        }
+                      },
+                      "required": ["id", "environment", "dateStarted", "dateFinished"]
+                    },
+                    {"type": "null"}
+                  ]
+                }
+              },
+              "required": [
+                "version",
+                "dateCreated",
+                "dateReleased",
+                "firstEvent",
+                "lastEvent",
+                "newIssues",
+                "projects",
+                "lastCommit",
+                "lastDeploy"
+              ]
+            }
+          },
+          "hasMore": {"type": "boolean"}
+        },
+        "required": ["releases", "hasMore"]
+      }
+    },
+    {
+      "name": "get_release_details",
+      "title": "Get Release Details",
+      "description": "Get one Sentry release by exact version: its projects, deploys, environments, recent commits, and optionally release health (adoption stages and session bounds). To find issues introduced in a release, use search_issues with `release:<version>`.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "organizationSlug": {
+            "type": "string",
+            "description": "The organization slug, from `find_organizations`. In `org/project` notation, the part before the slash."
+          },
+          "regionUrl": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "The organization's region URL from `find_organizations`, e.g. `https://us.sentry.io`. Omit for self-hosted Sentry."
+              },
+              {"type": "null"}
+            ]
+          },
+          "releaseVersion": {"type": "string", "minLength": 1, "description": "Exact release version."},
+          "projectSlugOrId": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Project slug or numeric ID. Scopes details, deploys, and commits to one project."
+              },
+              {"type": "null"}
+            ]
+          },
+          "includeHealth": {
+            "default": false,
+            "type": "boolean",
+            "description": "Include release health for one project. Requires projectSlugOrId unless the session is limited to a project."
+          },
+          "includeDeploys": {"default": true, "type": "boolean", "description": "Include recent deploys."},
+          "includeCommits": {"default": true, "type": "boolean", "description": "Include recent commits."},
+          "limit": {
+            "default": 10,
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 50,
+            "description": "Maximum deploys and commits to return, each."
+          },
+          "fresh": {"description": "Bypass cached reads.", "type": "boolean"}
+        },
+        "required": ["releaseVersion"]
+      },
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": true},
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "release": {
+            "type": "object",
+            "properties": {
+              "id": {"type": "string"},
+              "version": {"type": "string"},
+              "shortVersion": {"type": ["string", "null"]},
+              "dateCreated": {"type": ["string", "null"]},
+              "dateReleased": {"type": ["string", "null"]},
+              "firstEvent": {"type": ["string", "null"]},
+              "lastEvent": {"type": ["string", "null"]},
+              "newIssues": {"type": ["number", "null"]},
+              "projects": {"type": "array", "items": {"type": "string"}},
+              "url": {"type": "string"},
+              "lastCommit": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {"type": "string"},
+                      "message": {"type": ["string", "null"]},
+                      "author": {"type": ["string", "null"]},
+                      "dateCreated": {"type": ["string", "null"]}
+                    },
+                    "required": ["id", "message", "author", "dateCreated"]
+                  },
+                  {"type": "null"}
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "version",
+              "shortVersion",
+              "dateCreated",
+              "dateReleased",
+              "firstEvent",
+              "lastEvent",
+              "newIssues",
+              "projects",
+              "url",
+              "lastCommit"
+            ]
+          },
+          "health": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "sessionsLowerBound": {"type": ["string", "null"]},
+                  "sessionsUpperBound": {"type": ["string", "null"]},
+                  "firstReleaseVersion": {"type": ["string", "null"]},
+                  "lastReleaseVersion": {"type": ["string", "null"]},
+                  "prevReleaseVersion": {"type": ["string", "null"]},
+                  "nextReleaseVersion": {"type": ["string", "null"]},
+                  "adoptionStages": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "project": {"type": "string"},
+                        "stage": {"type": ["string", "null"]},
+                        "adopted": {"type": ["string", "null"]},
+                        "unadopted": {"type": ["string", "null"]}
+                      },
+                      "required": ["project", "stage", "adopted", "unadopted"]
+                    }
+                  }
+                },
+                "required": [
+                  "sessionsLowerBound",
+                  "sessionsUpperBound",
+                  "firstReleaseVersion",
+                  "lastReleaseVersion",
+                  "prevReleaseVersion",
+                  "nextReleaseVersion",
+                  "adoptionStages"
+                ]
+              },
+              {"type": "null"}
+            ],
+            "description": "Release health metadata. Null unless includeHealth is true."
+          },
+          "deploys": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {"type": "string"},
+                    "environment": {"type": ["string", "null"]},
+                    "name": {"type": ["string", "null"]},
+                    "dateStarted": {"type": ["string", "null"]},
+                    "dateFinished": {"type": ["string", "null"]},
+                    "url": {"type": ["string", "null"]}
+                  },
+                  "required": ["id", "environment", "name", "dateStarted", "dateFinished", "url"]
+                }
+              },
+              {"type": "null"}
+            ],
+            "description": "Recent deploys. Null when includeDeploys is false."
+          },
+          "commits": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {"type": "string"},
+                    "message": {"type": ["string", "null"]},
+                    "author": {"type": ["string", "null"]},
+                    "repository": {"type": ["string", "null"]},
+                    "dateCreated": {"type": ["string", "null"]}
+                  },
+                  "required": ["id", "message", "author", "repository", "dateCreated"]
+                }
+              },
+              {"type": "null"}
+            ],
+            "description": "Recent commits. Null when includeCommits is false."
+          }
+        },
+        "required": ["release", "health", "deploys", "commits"]
+      }
+    },
+    {
+      "name": "get_issue_details",
+      "title": "Get Issue Details",
+      "description": "Get the details of one Sentry issue, by issue ID, URL, or event ID: title, status, counts, the latest or a chosen event with its stacktrace, Seer root cause, suspect commit, linked tickets, and replays. Can also return installed package versions for one event. Use search_issues to list issues.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "organizationSlug": {
+            "type": "string",
+            "description": "The organization slug, from `find_organizations`. In `org/project` notation, the part before the slash."
+          },
+          "regionUrl": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "The organization's region URL from `find_organizations`, e.g. `https://us.sentry.io`. Omit for self-hosted Sentry."
+              },
+              {"type": "null"}
+            ]
+          },
+          "issueId": {"type": "string", "description": "The issue short ID, e.g. `PROJECT-1Z43`."},
+          "eventId": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{32}$",
+            "description": "The 32-character hex event ID."
+          },
+          "issueUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "The issue URL, e.g. https://my-org.sentry.io/issues/PROJECT-1Z43"
+          },
+          "packageNames": {
+            "description": "Exact, case-sensitive package names recorded on the event. Returns their versions. Requires eventId.",
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {"type": "string", "minLength": 1, "maxLength": 256}
+          },
+          "fresh": {"description": "Bypass cached reads.", "type": "boolean"}
+        }
+      },
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": true},
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "issue": {
+            "type": "object",
+            "properties": {
+              "shortId": {"type": "string"},
+              "title": {"type": "string"},
+              "culprit": {"type": ["string", "null"]},
+              "firstSeen": {"type": ["string", "null"]},
+              "lastSeen": {"type": ["string", "null"]},
+              "occurrences": {"type": ["number", "null"]},
+              "usersImpacted": {"type": ["number", "null"]},
+              "status": {"type": ["string", "null"]},
+              "substatus": {"type": ["string", "null"]},
+              "assignedTo": {"type": ["string", "null"]},
+              "issueType": {"type": ["string", "null"]},
+              "issueCategory": {"type": ["string", "null"]},
+              "seerActionability": {"type": ["string", "null"]},
+              "platform": {"type": ["string", "null"]},
+              "project": {"type": ["string", "null"]},
+              "url": {"type": "string"},
+              "location": {"type": ["string", "null"]},
+              "queryPattern": {"type": ["string", "null"]}
+            },
+            "required": [
+              "shortId",
+              "title",
+              "culprit",
+              "firstSeen",
+              "lastSeen",
+              "occurrences",
+              "usersImpacted",
+              "status",
+              "substatus",
+              "assignedTo",
+              "issueType",
+              "issueCategory",
+              "seerActionability",
+              "platform",
+              "project",
+              "url",
+              "location",
+              "queryPattern"
+            ]
+          },
+          "relatedIssues": {
+            "description": "Up to 5 other issues related to this one, most relations first: similar_stacktrace (likely duplicate), same_trace (same request), contributing (behind a metric alert), same_supergroup (same root cause per Seer). Check them before resolving or ignoring this issue.",
+            "type": "object",
+            "properties": {
+              "issues": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "shortId": {"type": "string"},
+                    "title": {"type": "string"},
+                    "status": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "resolved",
+                            "ignored",
+                            "pending_deletion",
+                            "pending_merge",
+                            "reprocessing",
+                            "unresolved"
+                          ]
+                        },
+                        {"type": "null"}
+                      ]
+                    },
+                    "project": {"type": ["string", "null"]},
+                    "relations": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "similar_stacktrace",
+                          "same_trace",
+                          "contributing",
+                          "same_title",
+                          "same_supergroup"
+                        ]
+                      }
+                    }
+                  },
+                  "required": ["shortId", "title", "status", "project", "relations"]
+                }
+              },
+              "unavailableTypes": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "similar_stacktrace",
+                    "same_trace",
+                    "contributing",
+                    "same_title",
+                    "same_supergroup",
+                    "investigations"
+                  ]
+                },
+                "description": "Relation types that failed, so some may be missing."
+              },
+              "investigations": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "description": "Why Seer found this issue relevant.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "url",
+                    "reason"
+                  ]
+                },
+                "description": "Seer investigations whose evidence pointed to this issue."
+              }
+            },
+            "required": ["issues", "investigations", "unavailableTypes"]
+          },
+          "event": {
+            "type": "object",
+            "properties": {
+              "id": {"type": "string"},
+              "type": {"type": ["string", "null"]},
+              "occurredAt": {"type": ["string", "null"]},
+              "platform": {"type": ["string", "null"]},
+              "message": {"type": ["string", "null"]},
+              "exceptions": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "properties": {
+                        "mechanism": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "handled": {
+                                  "type": [
+                                    "boolean",
+                                    "null"
+                                  ]
+                                },
+                                "type": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "handled"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "module": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "stacktrace": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "frames": {
+                                  "description": "Most recent call last. The most relevant frame is the last in-app frame.",
+                                  "items": {
+                                    "properties": {
+                                      "absPath": {
+                                        "description": "Present only when it differs from filename.",
+                                        "type": "string"
+                                      },
+                                      "colNo": {
+                                        "type": "number"
+                                      },
+                                      "contextLine": {
+                                        "description": "The source line at lineNo.",
+                                        "type": "string"
+                                      },
+                                      "filename": {
+                                        "type": "string"
+                                      },
+                                      "function": {
+                                        "type": "string"
+                                      },
+                                      "inApp": {
+                                        "const": true,
+                                        "description": "Present on application frames.",
+                                        "type": "boolean"
+                                      },
+                                      "lineNo": {
+                                        "type": "number"
+                                      },
+                                      "module": {
+                                        "type": "string"
+                                      },
+                                      "package": {
+                                        "type": "string"
+                                      },
+                                      "postContext": {
+                                        "description": "Up to 3 source lines after lineNo, on the most relevant frame only.",
+                                        "items": {
+                                          "type": "string"
+                                        },
+                                        "type": "array"
+                                      },
+                                      "preContext": {
+                                        "description": "Up to 3 source lines before lineNo, on the most relevant frame only.",
+                                        "items": {
+                                          "type": "string"
+                                        },
+                                        "type": "array"
+                                      },
+                                      "vars": {
+                                        "additionalProperties": {},
+                                        "description": "Local variables, on the most relevant frame only. Values longer than 200 characters of JSON are cut to a string.",
+                                        "propertyNames": {
+                                          "type": "string"
+                                        },
+                                        "type": "object"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                "framesOmitted": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "libraryFramesOmitted": {
+                                  "description": "Library frames left out away from application code. get_event_stacktrace returns every frame.",
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "frames",
+                                "framesOmitted"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "type": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "value": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "value",
+                        "module",
+                        "mechanism",
+                        "stacktrace"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The exception that was raised first, then each one it was chained from."
+              },
+              "threads": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {"type": ["number", "string", "null"]},
+                        "name": {"type": ["string", "null"]},
+                        "state": {"type": ["string", "null"]},
+                        "crashed": {"type": "boolean"},
+                        "current": {"type": "boolean"},
+                        "frameCount": {"type": "number"}
+                      },
+                      "required": ["id", "name", "state", "crashed", "current", "frameCount"]
+                    }
+                  },
+                  {"type": "null"}
+                ],
+                "description": "The first 20 threads; threadCount says how many the event has."
+              },
+              "threadCount": {"type": "number"},
+              "crashedThread": {
+                "anyOf": [
+                  {
+                    "properties": {
+                      "crashed": {
+                        "type": "boolean"
+                      },
+                      "current": {
+                        "type": "boolean"
+                      },
+                      "frameCount": {
+                        "type": "number"
+                      },
+                      "id": {
+                        "type": [
+                          "number",
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "name": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "stacktrace": {
+                        "anyOf": [
+                          {
+                            "properties": {
+                              "frames": {
+                                "description": "Most recent call last. The most relevant frame is the last in-app frame.",
+                                "items": {
+                                  "properties": {
+                                    "absPath": {
+                                      "description": "Present only when it differs from filename.",
+                                      "type": "string"
+                                    },
+                                    "colNo": {
+                                      "type": "number"
+                                    },
+                                    "contextLine": {
+                                      "description": "The source line at lineNo.",
+                                      "type": "string"
+                                    },
+                                    "filename": {
+                                      "type": "string"
+                                    },
+                                    "function": {
+                                      "type": "string"
+                                    },
+                                    "inApp": {
+                                      "const": true,
+                                      "description": "Present on application frames.",
+                                      "type": "boolean"
+                                    },
+                                    "lineNo": {
+                                      "type": "number"
+                                    },
+                                    "module": {
+                                      "type": "string"
+                                    },
+                                    "package": {
+                                      "type": "string"
+                                    },
+                                    "postContext": {
+                                      "description": "Up to 3 source lines after lineNo, on the most relevant frame only.",
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "preContext": {
+                                      "description": "Up to 3 source lines before lineNo, on the most relevant frame only.",
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "vars": {
+                                      "additionalProperties": {},
+                                      "description": "Local variables, on the most relevant frame only. Values longer than 200 characters of JSON are cut to a string.",
+                                      "propertyNames": {
+                                        "type": "string"
+                                      },
+                                      "type": "object"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "framesOmitted": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "libraryFramesOmitted": {
+                                "description": "Library frames left out away from application code. get_event_stacktrace returns every frame.",
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "frames",
+                              "framesOmitted"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "state": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "state",
+                      "crashed",
+                      "current",
+                      "frameCount",
+                      "stacktrace"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The crashed thread's stacktrace, when there is no exception."
+              },
+              "stacktrace": {
+                "anyOf": [
+                  {
+                    "properties": {
+                      "frames": {
+                        "description": "Most recent call last. The most relevant frame is the last in-app frame.",
+                        "items": {
+                          "properties": {
+                            "absPath": {
+                              "description": "Present only when it differs from filename.",
+                              "type": "string"
+                            },
+                            "colNo": {
+                              "type": "number"
+                            },
+                            "contextLine": {
+                              "description": "The source line at lineNo.",
+                              "type": "string"
+                            },
+                            "filename": {
+                              "type": "string"
+                            },
+                            "function": {
+                              "type": "string"
+                            },
+                            "inApp": {
+                              "const": true,
+                              "description": "Present on application frames.",
+                              "type": "boolean"
+                            },
+                            "lineNo": {
+                              "type": "number"
+                            },
+                            "module": {
+                              "type": "string"
+                            },
+                            "package": {
+                              "type": "string"
+                            },
+                            "postContext": {
+                              "description": "Up to 3 source lines after lineNo, on the most relevant frame only.",
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "preContext": {
+                              "description": "Up to 3 source lines before lineNo, on the most relevant frame only.",
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "vars": {
+                              "additionalProperties": {},
+                              "description": "Local variables, on the most relevant frame only. Values longer than 200 characters of JSON are cut to a string.",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "type": "object"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "framesOmitted": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "libraryFramesOmitted": {
+                        "description": "Library frames left out away from application code. get_event_stacktrace returns every frame.",
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "frames",
+                      "framesOmitted"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The event-level stacktrace, which Sentry keeps outside exceptions and threads, as on a captured message."
+              },
+              "request": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "method": {"type": ["string", "null"]},
+                      "url": {"type": ["string", "null"]}
+                    },
+                    "required": ["method", "url"]
+                  },
+                  {"type": "null"}
+                ]
+              },
+              "csp": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "blockedUri": {"type": ["string", "null"]},
+                      "violatedDirective": {"type": ["string", "null"]},
+                      "effectiveDirective": {"type": ["string", "null"]},
+                      "documentUri": {"type": ["string", "null"]},
+                      "sourceFile": {"type": ["string", "null"]},
+                      "lineNumber": {"type": ["number", "null"]},
+                      "disposition": {"type": ["string", "null"]},
+                      "originalPolicy": {"type": ["string", "null"]}
+                    },
+                    "required": [
+                      "blockedUri",
+                      "violatedDirective",
+                      "effectiveDirective",
+                      "documentUri",
+                      "sourceFile",
+                      "lineNumber",
+                      "disposition",
+                      "originalPolicy"
+                    ]
+                  },
+                  {"type": "null"}
+                ]
+              },
+              "performance": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "issueType": {"type": ["string", "null"]},
+                      "transactionName": {"type": ["string", "null"]},
+                      "parentOperation": {"type": ["string", "null"]},
+                      "repeatedOperations": {"type": "array", "items": {"type": "string"}},
+                      "repeatCount": {"type": ["number", "null"]},
+                      "spans": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "spanId": {"type": ["string", "null"]},
+                            "parentSpanId": {"type": ["string", "null"]},
+                            "op": {"type": ["string", "null"]},
+                            "description": {"type": ["string", "null"]},
+                            "durationMs": {"type": ["number", "null"]},
+                            "isOffender": {"type": "boolean"}
+                          },
+                          "required": [
+                            "spanId",
+                            "parentSpanId",
+                            "op",
+                            "description",
+                            "durationMs",
+                            "isOffender"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "issueType",
+                      "transactionName",
+                      "parentOperation",
+                      "repeatedOperations",
+                      "repeatCount",
+                      "spans"
+                    ]
+                  },
+                  {"type": "null"}
+                ]
+              },
+              "metricAlert": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "monitorId": {"type": ["string", "null"]},
+                      "alertRuleId": {"type": ["string", "null"]},
+                      "dataset": {"type": ["string", "null"]},
+                      "aggregate": {"type": ["string", "null"]},
+                      "query": {"type": ["string", "null"]},
+                      "intervalSeconds": {"type": ["number", "null"]},
+                      "environment": {"type": ["string", "null"]},
+                      "evaluatedWindow": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {"start": {"type": "string"}, "end": {"type": "string"}},
+                            "required": ["start", "end"]
+                          },
+                          {"type": "null"}
+                        ]
+                      },
+                      "value": {"type": ["string", "null"]},
+                      "thresholds": {"type": "array", "items": {"type": "string"}}
+                    },
+                    "required": [
+                      "monitorId",
+                      "alertRuleId",
+                      "dataset",
+                      "aggregate",
+                      "query",
+                      "intervalSeconds",
+                      "environment",
+                      "evaluatedWindow",
+                      "value",
+                      "thresholds"
+                    ]
+                  },
+                  {"type": "null"}
+                ]
+              },
+              "evidence": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {"name": {"type": "string"}, "value": {"type": "string"}},
+                      "required": ["name", "value"]
+                    }
+                  },
+                  {"type": "null"}
+                ]
+              },
+              "user": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {"type": ["string", "null"]},
+                      "email": {"type": ["string", "null"]},
+                      "username": {"type": ["string", "null"]},
+                      "ipAddress": {"type": ["string", "null"]},
+                      "name": {"type": ["string", "null"]},
+                      "geo": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "countryCode": {"type": ["string", "null"]},
+                              "city": {"type": ["string", "null"]},
+                              "region": {"type": ["string", "null"]}
+                            },
+                            "required": ["countryCode", "city", "region"]
+                          },
+                          {"type": "null"}
+                        ]
+                      },
+                      "data": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "propertyNames": {"type": "string"},
+                            "additionalProperties": {}
+                          },
+                          {"type": "null"}
+                        ]
+                      }
+                    },
+                    "required": ["id", "email", "username", "ipAddress", "name", "geo", "data"]
+                  },
+                  {"type": "null"}
+                ]
+              },
+              "tags": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {"key": {"type": "string"}, "value": {"type": ["string", "null"]}},
+                  "required": ["key", "value"]
+                }
+              },
+              "extra": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "propertyNames": {"type": "string"},
+                    "additionalProperties": {}
+                  },
+                  {"type": "null"}
+                ]
+              },
+              "contexts": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "propertyNames": {"type": "string"},
+                    "additionalProperties": {
+                      "type": "object",
+                      "propertyNames": {"type": "string"},
+                      "additionalProperties": {}
+                    }
+                  },
+                  {"type": "null"}
+                ]
+              },
+              "packageVersions": {
+                "type": "object",
+                "properties": {
+                  "metadataAvailable": {"type": "boolean"},
+                  "packages": {
+                    "type": "array",
+                    "items": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "name": {"type": "string"},
+                            "status": {"type": "string", "const": "recorded"},
+                            "version": {"type": "string"},
+                            "truncated": {"type": "boolean"}
+                          },
+                          "required": ["name", "status", "version", "truncated"]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "name": {"type": "string"},
+                            "status": {"type": "string", "enum": ["not_listed", "version_not_recorded"]},
+                            "version": {"type": "null"},
+                            "truncated": {"type": "boolean", "const": false}
+                          },
+                          "required": ["name", "status", "version", "truncated"]
+                        }
+                      ]
+                    }
+                  }
+                },
+                "required": ["metadataAvailable", "packages"]
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "occurredAt",
+              "platform",
+              "message",
+              "exceptions",
+              "threads",
+              "threadCount",
+              "crashedThread",
+              "stacktrace",
+              "request",
+              "csp",
+              "performance",
+              "metricAlert",
+              "evidence",
+              "user",
+              "tags",
+              "extra",
+              "contexts"
+            ]
+          },
+          "seer": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "status": {"type": ["string", "null"]},
+                  "rootCause": {"type": ["string", "null"]},
+                  "solution": {"type": ["string", "null"]},
+                  "failureReason": {
+                    "description": "Why the Seer run failed, when Sentry can explain it. \"out_of_credits\": the organization does not have enough Seer credits, so someone with billing access must adjust Seer spend and auto-reload in Sentry before the run can continue.",
+                    "type": ["string", "null"]
+                  }
+                },
+                "required": ["status", "rootCause", "solution", "failureReason"]
+              },
+              {"type": "null"}
+            ]
+          },
+          "codeLocation": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "repository": {"type": ["string", "null"]},
+                  "path": {"type": ["string", "null"]},
+                  "line": {"type": ["number", "null"]},
+                  "url": {"type": "string"}
+                },
+                "required": ["repository", "path", "line", "url"]
+              },
+              {"type": "null"}
+            ]
+          },
+          "suspectCommit": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {"type": "string"},
+                  "message": {"type": ["string", "null"]},
+                  "author": {"type": ["string", "null"]},
+                  "suspectCommitType": {"type": ["string", "null"]}
+                },
+                "required": ["id", "message", "author", "suspectCommitType"]
+              },
+              {"type": "null"}
+            ]
+          },
+          "replays": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "attached": {"type": ["string", "null"]},
+                  "related": {"type": "array", "items": {"type": "string"}},
+                  "relatedCount": {"type": "number"}
+                },
+                "required": ["attached", "related", "relatedCount"]
+              },
+              {"type": "null"}
+            ]
+          },
+          "externalIssues": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "serviceType": {"type": "string"},
+                    "displayName": {"type": "string"},
+                    "webUrl": {"type": "string"}
+                  },
+                  "required": ["serviceType", "displayName", "webUrl"]
+                }
+              },
+              {"type": "null"}
+            ]
+          },
+          "aiConversations": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "conversationId": {"type": "string"},
+                    "spanId": {"type": ["string", "null"]}
+                  },
+                  "required": ["conversationId", "spanId"]
+                }
+              },
+              {"type": "null"}
+            ]
+          },
+          "suggestedActions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {"type": "string", "const": "tool_call"},
+                "toolName": {"type": "string"},
+                "arguments": {
+                  "type": "object",
+                  "propertyNames": {"type": "string"},
+                  "additionalProperties": {}
+                },
+                "reason": {"type": "string"}
+              },
+              "required": ["type", "toolName", "arguments", "reason"]
+            }
+          },
+          "sideQuests": {
+            "description": "Optional setup fixes and follow-ups, most useful first. Not needed for the current task.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {"type": "string"},
+                "tip": {"type": "string"},
+                "next": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "tool": {"type": "string"},
+                      "args": {
+                        "type": "object",
+                        "propertyNames": {"type": "string"},
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": ["tool", "args"]
+                  }
+                },
+                "docs": {"type": "string"},
+                "details": {"type": "array", "items": {"type": "string"}}
+              },
+              "required": ["id", "tip"]
+            }
+          }
+        },
+        "required": [
+          "issue",
+          "event",
+          "seer",
+          "codeLocation",
+          "suspectCommit",
+          "replays",
+          "externalIssues",
+          "aiConversations",
+          "suggestedActions"
+        ]
+      }
+    },
+    {
+      "name": "get_event_stacktrace",
+      "title": "Get Event Stacktrace",
+      "description": "Get the full stack trace (stacktrace) of one thread in a Sentry event, such as a non-crashed thread listed in the issue details. Lists the threads when the selector matches none or several. For an event with no threads, returns its event-level stacktrace.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "organizationSlug": {
+            "type": "string",
+            "description": "The organization slug, from `find_organizations`. In `org/project` notation, the part before the slash."
+          },
+          "regionUrl": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "The organization's region URL from `find_organizations`, e.g. `https://us.sentry.io`. Omit for self-hosted Sentry."
+              },
+              {"type": "null"}
+            ]
+          },
+          "issueId": {"type": "string", "description": "The issue short ID, e.g. `PROJECT-1Z43`."},
+          "eventId": {
+            "default": "latest",
+            "description": "An event ID in the issue, or `latest`.",
+            "anyOf": [
+              {"type": "string", "const": "latest"},
+              {
+                "type": "string",
+                "pattern": "^[0-9a-fA-F]{32}$",
+                "description": "The 32-character hex event ID."
+              }
+            ]
+          },
+          "thread": {
+            "description": "Numeric thread ID or exact thread name from the issue details. Omit for Sentry's default: the crashed thread, else the first with a stack trace.",
+            "anyOf": [
+              {"type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991},
+              {"type": "string", "minLength": 1}
+            ]
+          },
+          "fresh": {"description": "Bypass cached reads.", "type": "boolean"}
+        },
+        "required": ["issueId"]
+      },
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": true},
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "organizationSlug": {"type": "string"},
+          "issueId": {"type": "string"},
+          "eventId": {"type": "string"},
+          "platform": {
+            "description": "The event platform, which sets how to read frames.",
+            "type": ["string", "null"]
+          },
+          "threadCount": {"type": "number"},
+          "selection": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": ["selected", "not_found", "ambiguous", "no_threads"],
+                "description": "`selected` returns `thread`. Otherwise `thread` is null and `message` says why."
+              },
+              "message": {
+                "description": "Why no thread was selected; null when one was.",
+                "type": ["string", "null"]
+              }
+            },
+            "required": ["status", "message"]
+          },
+          "thread": {
+            "anyOf": [
+              {
+                "properties": {
+                  "crashed": {
+                    "type": "boolean"
+                  },
+                  "current": {
+                    "type": "boolean"
+                  },
+                  "frameCount": {
+                    "type": "number"
+                  },
+                  "id": {
+                    "type": [
+                      "number",
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "stacktrace": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "frames": {
+                            "description": "Most recent call last. The most relevant frame is the last in-app frame.",
+                            "items": {
+                              "properties": {
+                                "absPath": {
+                                  "description": "Present only when it differs from filename.",
+                                  "type": "string"
+                                },
+                                "colNo": {
+                                  "type": "number"
+                                },
+                                "contextLine": {
+                                  "description": "The source line at lineNo.",
+                                  "type": "string"
+                                },
+                                "filename": {
+                                  "type": "string"
+                                },
+                                "function": {
+                                  "type": "string"
+                                },
+                                "inApp": {
+                                  "const": true,
+                                  "description": "Present on application frames.",
+                                  "type": "boolean"
+                                },
+                                "lineNo": {
+                                  "type": "number"
+                                },
+                                "module": {
+                                  "type": "string"
+                                },
+                                "package": {
+                                  "type": "string"
+                                },
+                                "postContext": {
+                                  "description": "Up to 3 source lines after lineNo, on the most relevant frame only.",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                },
+                                "preContext": {
+                                  "description": "Up to 3 source lines before lineNo, on the most relevant frame only.",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                },
+                                "vars": {
+                                  "additionalProperties": {},
+                                  "description": "Local variables, on the most relevant frame only. Values longer than 200 characters of JSON are cut to a string.",
+                                  "propertyNames": {
+                                    "type": "string"
+                                  },
+                                  "type": "object"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "framesOmitted": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "libraryFramesOmitted": {
+                            "description": "Library frames left out away from application code. get_event_stacktrace returns every frame.",
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "frames",
+                          "framesOmitted"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "state": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "state",
+                  "crashed",
+                  "current",
+                  "frameCount",
+                  "stacktrace"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The selected thread and its stacktrace."
+          },
+          "availableThreads": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {"type": ["number", "string", "null"]},
+                    "name": {"type": ["string", "null"]},
+                    "state": {"type": ["string", "null"]},
+                    "crashed": {"type": "boolean"},
+                    "current": {"type": "boolean"},
+                    "frameCount": {"type": "number"}
+                  },
+                  "required": ["id", "name", "state", "crashed", "current", "frameCount"]
+                }
+              },
+              {"type": "null"}
+            ],
+            "description": "Every thread on the event, listed only when the `thread` selector matched none or several."
+          },
+          "stacktrace": {
+            "anyOf": [
+              {
+                "properties": {
+                  "frames": {
+                    "description": "Most recent call last. The most relevant frame is the last in-app frame.",
+                    "items": {
+                      "properties": {
+                        "absPath": {
+                          "description": "Present only when it differs from filename.",
+                          "type": "string"
+                        },
+                        "colNo": {
+                          "type": "number"
+                        },
+                        "contextLine": {
+                          "description": "The source line at lineNo.",
+                          "type": "string"
+                        },
+                        "filename": {
+                          "type": "string"
+                        },
+                        "function": {
+                          "type": "string"
+                        },
+                        "inApp": {
+                          "const": true,
+                          "description": "Present on application frames.",
+                          "type": "boolean"
+                        },
+                        "lineNo": {
+                          "type": "number"
+                        },
+                        "module": {
+                          "type": "string"
+                        },
+                        "package": {
+                          "type": "string"
+                        },
+                        "postContext": {
+                          "description": "Up to 3 source lines after lineNo, on the most relevant frame only.",
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "preContext": {
+                          "description": "Up to 3 source lines before lineNo, on the most relevant frame only.",
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "vars": {
+                          "additionalProperties": {},
+                          "description": "Local variables, on the most relevant frame only. Values longer than 200 characters of JSON are cut to a string.",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "framesOmitted": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "libraryFramesOmitted": {
+                    "description": "Library frames left out away from application code. get_event_stacktrace returns every frame.",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "frames",
+                  "framesOmitted"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The event-level stacktrace, when the event has no threads but has a stack outside them, as on a captured message."
+          }
+        },
+        "required": [
+          "organizationSlug",
+          "issueId",
+          "eventId",
+          "platform",
+          "threadCount",
+          "selection",
+          "thread",
+          "availableThreads",
+          "stacktrace"
+        ]
+      }
+    },
+    {
+      "name": "get_issue_breadcrumbs",
+      "title": "Get Issue Breadcrumbs",
+      "description": "Get the breadcrumb trail of a Sentry issue event: the navigation, console, HTTP, and user actions leading up to the error.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "organizationSlug": {
+            "type": "string",
+            "description": "The organization slug, from `find_organizations`. In `org/project` notation, the part before the slash."
+          },
+          "regionUrl": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "The organization's region URL from `find_organizations`, e.g. `https://us.sentry.io`. Omit for self-hosted Sentry."
+              },
+              {"type": "null"}
+            ]
+          },
+          "issueId": {"type": "string", "description": "The issue short ID, e.g. `PROJECT-1Z43`."},
+          "issueUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "The issue URL, e.g. https://my-org.sentry.io/issues/PROJECT-1Z43"
+          },
+          "eventId": {
+            "default": "latest",
+            "description": "An event ID in the issue, or `latest`.",
+            "anyOf": [
+              {"type": "string", "const": "latest"},
+              {
+                "type": "string",
+                "pattern": "^[0-9a-fA-F]{32}$",
+                "description": "The 32-character hex event ID."
+              }
+            ]
+          },
+          "fresh": {"description": "Bypass cached reads.", "type": "boolean"}
+        }
+      },
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": true},
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "issueId": {"type": "string"},
+          "eventId": {"type": "string"},
+          "breadcrumbs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "timestamp": {"type": ["string", "null"]},
+                "level": {"type": "string"},
+                "category": {"type": ["string", "null"]},
+                "type": {"type": ["string", "null"]},
+                "message": {
+                  "description": "Single line, truncated after 120 characters.",
+                  "type": ["string", "null"]
+                },
+                "data": {
+                  "description": "Compact JSON of the breadcrumb data, truncated after 200 characters.",
+                  "type": ["string", "null"]
+                }
+              },
+              "required": ["timestamp", "level", "category", "type", "message", "data"]
+            },
+            "description": "The trail of events leading up to the error, oldest first."
+          }
+        },
+        "required": ["issueId", "eventId", "breadcrumbs"]
+      }
+    },
+    {
+      "name": "get_issue_tag_values",
+      "title": "Get Issue Tag Values",
+      "description": "Get the tag value distribution of a Sentry issue: counts of each browser, environment, release, URL, or other tag value affected. Tag keys vary by platform, SDK, and custom tags.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "organizationSlug": {
+            "type": "string",
+            "description": "The organization slug, from `find_organizations`. In `org/project` notation, the part before the slash."
+          },
+          "regionUrl": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "The organization's region URL from `find_organizations`, e.g. `https://us.sentry.io`. Omit for self-hosted Sentry."
+              },
+              {"type": "null"}
+            ]
+          },
+          "issueId": {"type": "string", "description": "The issue short ID, e.g. `PROJECT-1Z43`."},
+          "issueUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "The issue URL, e.g. https://my-org.sentry.io/issues/PROJECT-1Z43"
+          },
+          "tagKey": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$",
+            "description": "Case-sensitive tag key from the issue's tags, e.g. `environment` or `release`."
+          },
+          "fresh": {"description": "Bypass cached reads.", "type": "boolean"}
+        },
+        "required": ["tagKey"]
+      },
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": true},
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "tag": {
+            "type": "object",
+            "properties": {
+              "key": {"type": "string"},
+              "name": {"type": "string"},
+              "totalValues": {"type": "number"},
+              "topValues": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "value": {"type": ["string", "null"]},
+                    "count": {"type": "number"},
+                    "firstSeen": {"type": ["string", "null"]},
+                    "lastSeen": {"type": ["string", "null"]}
+                  },
+                  "required": ["value", "count", "firstSeen", "lastSeen"]
+                }
+              }
+            },
+            "required": ["key", "name", "totalValues", "topValues"]
+          }
+        },
+        "required": ["tag"]
+      }
+    },
+    {
+      "name": "get_trace_details",
+      "title": "Get Trace Details",
+      "description": "Get an overview of one Sentry trace by trace ID: trace statistics, a span breakdown, and a link to the trace in Sentry. Shows a condensed subset of spans, not every span; to list all spans in a trace, use search_traces.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "organizationSlug": {
+            "type": "string",
+            "description": "The organization slug, from `find_organizations`. In `org/project` notation, the part before the slash."
+          },
+          "regionUrl": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "The organization's region URL from `find_organizations`, e.g. `https://us.sentry.io`. Omit for self-hosted Sentry."
+              },
+              {"type": "null"}
+            ]
+          },
+          "traceId": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{32}$",
+            "description": "The 32-character hex trace ID."
+          },
+          "spanId": {
+            "description": "A span ID in the trace to focus on; omit for the trace overview.",
+            "type": "string",
+            "minLength": 1
+          },
+          "fresh": {"description": "Bypass cached reads.", "type": "boolean"}
+        },
+        "required": ["traceId"]
+      },
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": true}
+    },
+    {
+      "name": "update_issue",
+      "title": "Update Issue",
+      "description": "Update a Sentry issue: resolve, ignore (archive), or reopen it, assign it to a user or team, or change its priority.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "organizationSlug": {
+            "type": "string",
+            "description": "The organization slug, from `find_organizations`. In `org/project` notation, the part before the slash."
+          },
+          "regionUrl": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "The organization's region URL from `find_organizations`, e.g. `https://us.sentry.io`. Omit for self-hosted Sentry."
+              },
+              {"type": "null"}
+            ]
+          },
+          "issueId": {"type": "string", "description": "The issue short ID, e.g. `PROJECT-1Z43`."},
+          "issueUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "The issue URL, e.g. https://my-org.sentry.io/issues/PROJECT-1Z43"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["resolved", "unresolved", "ignored"],
+            "description": "The new issue status."
+          },
+          "ignoreMode": {
+            "type": "string",
+            "enum": ["untilEscalating", "forDuration", "untilOccurrenceCount", "untilUserCount"],
+            "description": "When an ignored issue comes back. `untilEscalating` is the Sentry UI default. The `forDuration`, `untilOccurrenceCount`, and `untilUserCount` modes need their matching ignore fields."
+          },
+          "ignoreDurationMinutes": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Minutes to ignore the issue. Only with ignoreMode `forDuration`."
+          },
+          "ignoreCount": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Occurrences before the issue stops being ignored. Only with ignoreMode `untilOccurrenceCount`."
+          },
+          "ignoreWindowMinutes": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 10080,
+            "description": "Window in minutes for ignoreCount. Omit to count all occurrences."
+          },
+          "ignoreUserCount": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Affected users before the issue stops being ignored. Only with ignoreMode `untilUserCount`."
+          },
+          "ignoreUserWindowMinutes": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 10080,
+            "description": "Window in minutes for ignoreUserCount. Omit to count all users."
+          },
+          "inRelease": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Full version of the release that fixes the issue, exactly as find_releases returns it (e.g. `my-app@1.2.3+45`). Requires status `resolved`. Events from newer releases reopen it as a regression."
+          },
+          "inCommit": {
+            "type": "string",
+            "minLength": 1,
+            "description": "SHA of a commit Sentry knows that fixes the issue. Requires status `resolved` and inCommitRepository."
+          },
+          "inCommitRepository": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Repository of inCommit as Sentry names it, e.g. `getsentry/sentry`."
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "organizationSlug": {"type": "string"},
+          "issueId": {"type": "string"},
+          "title": {"type": "string"},
+          "issueUrl": {"type": "string"},
+          "updated": {
+            "type": "boolean",
+            "description": "Whether issue state changed. A posted reason comment is reported in reasonComment, not here."
+          },
+          "changes": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {"from": {"type": "string"}, "to": {"type": "string"}},
+                    "required": ["from", "to"]
+                  },
+                  {"type": "null"}
+                ]
+              },
+              "ignoreBehavior": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {"from": {"type": ["string", "null"]}, "to": {"type": "string"}},
+                    "required": ["from", "to"]
+                  },
+                  {"type": "null"}
+                ]
+              },
+              "assignedTo": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {"from": {"type": "string"}, "to": {"type": "string"}},
+                    "required": ["from", "to"]
+                  },
+                  {"type": "null"}
+                ]
+              },
+              "priority": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {"from": {"type": "string"}, "to": {"type": "string"}},
+                    "required": ["from", "to"]
+                  },
+                  {"type": "null"}
+                ]
+              }
+            },
+            "required": ["status", "ignoreBehavior", "assignedTo", "priority"]
+          },
+          "current": {
+            "type": "object",
+            "properties": {
+              "status": {"type": "string"},
+              "ignoreBehavior": {"type": ["string", "null"]},
+              "assignedTo": {"type": "string"},
+              "priority": {"type": ["string", "null"]}
+            },
+            "required": ["status", "ignoreBehavior", "assignedTo", "priority"]
+          },
+          "effect": {
+            "description": "What the new status means for the issue, when it changed.",
+            "type": ["string", "null"]
+          },
+          "reasonComment": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "status": {"type": "string", "enum": ["posted", "already_present", "not_posted"]},
+                  "text": {"type": "string"},
+                  "error": {"type": ["string", "null"]}
+                },
+                "required": ["status", "text", "error"]
+              },
+              {"type": "null"}
+            ],
+            "description": "Null when no reason was given."
+          },
+          "sideQuests": {
+            "description": "Optional setup fixes and follow-ups, most useful first. Not needed for the current task.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {"type": "string"},
+                "tip": {"type": "string"},
+                "next": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "tool": {"type": "string"},
+                      "args": {
+                        "type": "object",
+                        "propertyNames": {"type": "string"},
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": ["tool", "args"]
+                  }
+                },
+                "docs": {"type": "string"},
+                "details": {"type": "array", "items": {"type": "string"}}
+              },
+              "required": ["id", "tip"]
+            }
+          }
+        },
+        "required": [
+          "organizationSlug",
+          "issueId",
+          "title",
+          "issueUrl",
+          "updated",
+          "changes",
+          "current",
+          "effect",
+          "reasonComment"
+        ]
+      }
+    },
+    {
+      "name": "search_errors",
+      "title": "Search Errors",
+      "description": "Search Sentry error events: exceptions, crashes, and stack traces, including top errors and trends over time. Returns individual events, counts, and aggregates; for grouped issue lists, use search_issues. For log lines, including error-level logs, use search_logs.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "organizationSlug": {
+            "type": "string",
+            "description": "The organization slug, from `find_organizations`. In `org/project` notation, the part before the slash."
+          },
+          "query": {
+            "description": "Sentry search syntax, run as written. Put environment, release, and other filters here.",
+            "type": "string"
+          },
+          "fields": {
+            "description": "Columns to return; omit unless you need exact columns. Include aggregates such as count() or avg() for statistics.",
+            "anyOf": [{"type": "array", "items": {"type": "string"}}, {"type": "null"}]
+          },
+          "sort": {
+            "description": "Sort field, - prefix for descending, such as -count() for aggregates. Omit unless you need a specific order.",
+            "type": ["string", "null"]
+          },
+          "projectSlug": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "The project slug. In `org/project` notation, the part after the slash."
+              },
+              {"type": "null"}
+            ]
+          },
+          "period": {
+            "type": "string",
+            "pattern": "^\\d+[mhdw]$",
+            "description": "Relative time window, e.g. `30m`, `24h`, `7d`, `90d`."
+          },
+          "regionUrl": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "The organization's region URL from `find_organizations`, e.g. `https://us.sentry.io`. Omit for self-hosted Sentry."
+              },
+              {"type": "null"}
+            ]
+          },
+          "limit": {
+            "default": 10,
+            "description": "Maximum number of results to return.",
+            "type": "number",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "fresh": {"description": "Bypass cached reads.", "type": "boolean"}
+        }
+      },
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": true},
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "query": {"type": "string"},
+          "executedSearch": {
+            "type": "object",
+            "properties": {
+              "dataset": {"type": "string"},
+              "query": {"type": "string"},
+              "fields": {"type": "array", "items": {"type": "string"}},
+              "sort": {"type": ["string", "null"]},
+              "timeRange": {
+                "type": "object",
+                "properties": {
+                  "statsPeriod": {"type": ["string", "null"]},
+                  "start": {"type": ["string", "null"]},
+                  "end": {"type": ["string", "null"]}
+                },
+                "required": ["statsPeriod", "start", "end"]
+              }
+            },
+            "required": ["dataset", "query", "fields", "sort", "timeRange"]
+          },
+          "url": {"type": "string", "description": "Opens these results in Sentry."},
+          "presentationHint": {"type": "string"},
+          "notes": {"type": "array", "items": {"type": "string"}},
+          "resultType": {"type": "string", "enum": ["samples", "aggregates", "timeSeries"]},
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "values": {
+                  "type": "object",
+                  "propertyNames": {"type": "string"},
+                  "additionalProperties": {},
+                  "description": "The requested fields, keyed by field name."
+                },
+                "links": {
+                  "type": "object",
+                  "properties": {"issueUrl": {"type": ["string", "null"]}},
+                  "required": ["issueUrl"]
+                }
+              },
+              "required": ["values", "links"]
+            }
+          },
+          "timeSeries": {
+            "anyOf": [
+              {
+                "properties": {
+                  "ingestion": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "completeThrough": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "delaySeconds": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "status": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "status",
+                          "delaySeconds",
+                          "completeThrough"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "requestedInterval": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "series": {
+                    "items": {
+                      "properties": {
+                        "bucketCount": {
+                          "type": "number"
+                        },
+                        "buckets": {
+                          "items": {
+                            "properties": {
+                              "filled": {
+                                "type": "boolean"
+                              },
+                              "incomplete": {
+                                "type": "boolean"
+                              },
+                              "incompleteReason": {
+                                "type": "string"
+                              },
+                              "lowConfidence": {
+                                "description": "Sentry extrapolated the value from too few sampled events to be reliable.",
+                                "type": "boolean"
+                              },
+                              "smoothed": {
+                                "type": "boolean"
+                              },
+                              "time": {
+                                "type": "string"
+                              },
+                              "value": {
+                                "type": [
+                                  "number",
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "time",
+                              "value",
+                              "incomplete",
+                              "lowConfidence"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "intervalMs": {
+                          "type": "number"
+                        },
+                        "lowConfidenceBucketCount": {
+                          "description": "Buckets with low confidence, out of `bucketCount`.",
+                          "type": "number"
+                        },
+                        "maximumBucket": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "derivedFromTransformedValues": {
+                                  "type": "boolean"
+                                },
+                                "lowConfidence": {
+                                  "type": "boolean"
+                                },
+                                "time": {
+                                  "type": "string"
+                                },
+                                "value": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "time",
+                                "value",
+                                "derivedFromTransformedValues",
+                                "lowConfidence"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Highest numeric bucket that is no longer receiving data, across the whole range."
+                        },
+                        "transformations": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "valueUnit": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "yAxis": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "yAxis",
+                        "transformations",
+                        "intervalMs",
+                        "valueUnit",
+                        "maximumBucket",
+                        "bucketCount",
+                        "lowConfidenceBucketCount",
+                        "buckets"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "requestedInterval",
+                  "ingestion",
+                  "series"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The series a timeSeries request returned; an axis without transformations has an empty list."
+          },
+          "suggestedActions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {"type": "string", "const": "tool_call"},
+                "toolName": {"type": "string"},
+                "arguments": {
+                  "type": "object",
+                  "propertyNames": {"type": "string"},
+                  "additionalProperties": {}
+                },
+                "reason": {"type": "string"}
+              },
+              "required": ["type", "toolName", "arguments", "reason"]
+            }
+          }
+        },
+        "required": [
+          "query",
+          "executedSearch",
+          "url",
+          "presentationHint",
+          "notes",
+          "resultType",
+          "results",
+          "suggestedActions"
+        ]
+      }
+    },
+    {
+      "name": "search_traces",
+      "title": "Search Traces",
+      "description": "Search Sentry traces and spans: requests, endpoints, HTTP and DB calls, and AI/LLM calls, for latency, throughput, and slowness over time. Also finds spans whose trace has a matching log, metric, or span. Returns individual events, counts, and aggregates; for grouped issue lists, use search_issues. For exceptions, use search_errors; for log lines, use search_logs.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "organizationSlug": {
+            "type": "string",
+            "description": "The organization slug, from `find_organizations`. In `org/project` notation, the part before the slash."
+          },
+          "query": {
+            "description": "Sentry search syntax, run as written. Put environment, release, and other filters here.",
+            "type": "string"
+          },
+          "fields": {
+            "description": "Columns to return; omit unless you need exact columns. Include aggregates such as count() or avg() for statistics.",
+            "anyOf": [{"type": "array", "items": {"type": "string"}}, {"type": "null"}]
+          },
+          "sort": {
+            "description": "Sort field, - prefix for descending, such as -count() for aggregates. Omit unless you need a specific order.",
+            "type": ["string", "null"]
+          },
+          "projectSlug": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "The project slug. In `org/project` notation, the part after the slash."
+              },
+              {"type": "null"}
+            ]
+          },
+          "period": {
+            "type": "string",
+            "pattern": "^\\d+[mhdw]$",
+            "description": "Relative time window, e.g. `30m`, `24h`, `7d`, `90d`."
+          },
+          "regionUrl": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "The organization's region URL from `find_organizations`, e.g. `https://us.sentry.io`. Omit for self-hosted Sentry."
+              },
+              {"type": "null"}
+            ]
+          },
+          "limit": {
+            "default": 10,
+            "description": "Maximum number of results to return.",
+            "type": "number",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "fresh": {"description": "Bypass cached reads.", "type": "boolean"}
+        }
+      },
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": true},
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "query": {"type": "string"},
+          "executedSearch": {
+            "type": "object",
+            "properties": {
+              "dataset": {"type": "string"},
+              "query": {"type": "string"},
+              "fields": {"type": "array", "items": {"type": "string"}},
+              "sort": {"type": ["string", "null"]},
+              "timeRange": {
+                "type": "object",
+                "properties": {
+                  "statsPeriod": {"type": ["string", "null"]},
+                  "start": {"type": ["string", "null"]},
+                  "end": {"type": ["string", "null"]}
+                },
+                "required": ["statsPeriod", "start", "end"]
+              }
+            },
+            "required": ["dataset", "query", "fields", "sort", "timeRange"]
+          },
+          "url": {"type": "string", "description": "Opens these results in Sentry."},
+          "presentationHint": {"type": "string"},
+          "notes": {"type": "array", "items": {"type": "string"}},
+          "resultType": {"type": "string", "enum": ["samples", "aggregates", "timeSeries"]},
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "values": {
+                  "type": "object",
+                  "propertyNames": {"type": "string"},
+                  "additionalProperties": {},
+                  "description": "The requested fields, keyed by field name."
+                },
+                "links": {
+                  "type": "object",
+                  "properties": {"traceUrl": {"type": ["string", "null"]}},
+                  "required": ["traceUrl"]
+                }
+              },
+              "required": ["values", "links"]
+            }
+          },
+          "timeSeries": {
+            "anyOf": [
+              {
+                "properties": {
+                  "ingestion": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "completeThrough": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "delaySeconds": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "status": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "status",
+                          "delaySeconds",
+                          "completeThrough"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "requestedInterval": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "series": {
+                    "items": {
+                      "properties": {
+                        "bucketCount": {
+                          "type": "number"
+                        },
+                        "buckets": {
+                          "items": {
+                            "properties": {
+                              "filled": {
+                                "type": "boolean"
+                              },
+                              "incomplete": {
+                                "type": "boolean"
+                              },
+                              "incompleteReason": {
+                                "type": "string"
+                              },
+                              "lowConfidence": {
+                                "description": "Sentry extrapolated the value from too few sampled events to be reliable.",
+                                "type": "boolean"
+                              },
+                              "smoothed": {
+                                "type": "boolean"
+                              },
+                              "time": {
+                                "type": "string"
+                              },
+                              "value": {
+                                "type": [
+                                  "number",
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "time",
+                              "value",
+                              "incomplete",
+                              "lowConfidence"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "intervalMs": {
+                          "type": "number"
+                        },
+                        "lowConfidenceBucketCount": {
+                          "description": "Buckets with low confidence, out of `bucketCount`.",
+                          "type": "number"
+                        },
+                        "maximumBucket": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "derivedFromTransformedValues": {
+                                  "type": "boolean"
+                                },
+                                "lowConfidence": {
+                                  "type": "boolean"
+                                },
+                                "time": {
+                                  "type": "string"
+                                },
+                                "value": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "time",
+                                "value",
+                                "derivedFromTransformedValues",
+                                "lowConfidence"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Highest numeric bucket that is no longer receiving data, across the whole range."
+                        },
+                        "transformations": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "valueUnit": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "yAxis": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "yAxis",
+                        "transformations",
+                        "intervalMs",
+                        "valueUnit",
+                        "maximumBucket",
+                        "bucketCount",
+                        "lowConfidenceBucketCount",
+                        "buckets"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "requestedInterval",
+                  "ingestion",
+                  "series"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The series a timeSeries request returned; an axis without transformations has an empty list."
+          },
+          "suggestedActions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {"type": "string", "const": "tool_call"},
+                "toolName": {"type": "string"},
+                "arguments": {
+                  "type": "object",
+                  "propertyNames": {"type": "string"},
+                  "additionalProperties": {}
+                },
+                "reason": {"type": "string"}
+              },
+              "required": ["type", "toolName", "arguments", "reason"]
+            }
+          }
+        },
+        "required": [
+          "query",
+          "executedSearch",
+          "url",
+          "presentationHint",
+          "notes",
+          "resultType",
+          "results",
+          "suggestedActions"
+        ]
+      }
+    },
+    {
+      "name": "search_issues",
+      "title": "Search Issues",
+      "description": "Search Sentry issues (grouped errors, crashes, and user feedback) and list them with status, occurrences, users impacted, assignee, and first and last seen. Accepts natural language or Sentry issue search syntax. For individual events, counts, or aggregates, use search_errors, search_logs, or search_traces.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "organizationSlug": {
+            "type": "string",
+            "description": "The organization slug, from `find_organizations`. In `org/project` notation, the part before the slash."
+          },
+          "query": {
+            "default": "is:unresolved",
+            "description": "Sentry issue search syntax, run as written, e.g. `is:unresolved level:error firstSeen:-24h assigned:me`.",
+            "type": "string"
+          },
+          "sort": {
+            "default": "date",
+            "description": "date: last seen; freq: event count; new: first seen; user: user count; recommended: Sentry's priority ranking.",
+            "type": "string",
+            "enum": ["date", "freq", "new", "user", "recommended"]
+          },
+          "projectSlugOrId": {
+            "default": null,
+            "description": "The project slug or numeric ID.",
+            "type": ["string", "null"]
+          },
+          "regionUrl": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "The organization's region URL from `find_organizations`, e.g. `https://us.sentry.io`. Omit for self-hosted Sentry."
+              },
+              {"type": "null"}
+            ]
+          },
+          "limit": {
+            "default": 10,
+            "description": "Maximum issues to return.",
+            "type": "number",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "period": {
+            "default": "30d",
+            "description": "Only issues with activity in this window.",
+            "type": "string",
+            "enum": ["1h", "24h", "7d", "14d", "30d", "90d"]
+          },
+          "fresh": {"description": "Bypass cached reads.", "type": "boolean"}
+        }
+      },
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": true},
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "query": {"type": "string"},
+          "executedSearch": {
+            "type": "object",
+            "properties": {
+              "query": {"type": "string"},
+              "sort": {"type": "string", "enum": ["date", "freq", "new", "user", "recommended"]},
+              "period": {"type": "string"},
+              "projectSlugOrId": {"type": ["string", "null"]}
+            },
+            "required": ["query", "sort", "period", "projectSlugOrId"]
+          },
+          "url": {"type": "string", "description": "Opens these results in Sentry."},
+          "presentationHint": {"type": "string"},
+          "notes": {"type": "array", "items": {"type": "string"}},
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "shortId": {"type": "string"},
+                "title": {"type": "string"},
+                "url": {"type": "string"},
+                "status": {"type": "string"},
+                "substatus": {"type": ["string", "null"]},
+                "issueCategory": {"type": ["string", "null"]},
+                "occurrences": {"type": "number"},
+                "usersImpacted": {"type": "number"},
+                "assignedTo": {"type": ["string", "null"]},
+                "assigneeEmail": {"type": ["string", "null"]},
+                "reporter": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "name": {"type": ["string", "null"]},
+                        "email": {"type": ["string", "null"]}
+                      },
+                      "required": ["name", "email"]
+                    },
+                    {"type": "null"}
+                  ],
+                  "description": "Who submitted a feedback issue. Null for other issues."
+                },
+                "firstSeen": {"type": ["string", "null"]},
+                "lastSeen": {"type": ["string", "null"]},
+                "culprit": {"type": ["string", "null"]},
+                "seerActionability": {"type": ["string", "null"]},
+                "projectSlug": {"type": ["string", "null"]}
+              },
+              "required": [
+                "shortId",
+                "title",
+                "url",
+                "status",
+                "substatus",
+                "issueCategory",
+                "occurrences",
+                "usersImpacted",
+                "assignedTo",
+                "assigneeEmail",
+                "reporter",
+                "firstSeen",
+                "lastSeen",
+                "culprit",
+                "seerActionability",
+                "projectSlug"
+              ]
+            }
+          },
+          "suggestedActions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {"type": "string", "const": "tool_call"},
+                "toolName": {"type": "string"},
+                "arguments": {
+                  "type": "object",
+                  "propertyNames": {"type": "string"},
+                  "additionalProperties": {}
+                },
+                "reason": {"type": "string"}
+              },
+              "required": ["type", "toolName", "arguments", "reason"]
+            }
+          }
+        },
+        "required": [
+          "query",
+          "executedSearch",
+          "url",
+          "presentationHint",
+          "notes",
+          "issues",
+          "suggestedActions"
+        ]
+      }
+    },
+    {
+      "name": "search_issue_events",
+      "title": "Search Issue Events",
+      "description": "Search and filter the individual events (occurrences) of one Sentry issue, newest first, by environment, release, user, trace, or time. Accepts natural language or Sentry event search syntax. Use search_issues to search across issues.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "organizationSlug": {
+            "default": null,
+            "description": "The organization slug, from `find_organizations`. Not needed with an issue URL.",
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "The organization slug, from `find_organizations`. In `org/project` notation, the part before the slash."
+              },
+              {"type": "null"}
+            ]
+          },
+          "issueId": {
+            "description": "The issue short ID, e.g. `PROJECT-123`. Give this or issueUrl.",
+            "type": "string"
+          },
+          "issueUrl": {"description": "The Sentry issue URL.", "type": "string", "format": "uri"},
+          "query": {
+            "description": "Sentry event search syntax, run as written, e.g. `environment:production release:1.0.0 user.email:alice@example.com`.",
+            "type": "string"
+          },
+          "sort": {
+            "description": "Sort for the Sentry link only, e.g. `-timestamp`; returned events are always newest first.",
+            "type": "string"
+          },
+          "period": {
+            "type": "string",
+            "pattern": "^\\d+[mhdw]$",
+            "description": "Relative time window, e.g. `30m`, `24h`, `7d`, `90d`."
+          },
+          "projectSlug": {
+            "default": null,
+            "description": "The project slug. Helps suggest fixes that use project-specific tags.",
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "The project slug. In `org/project` notation, the part after the slash."
+              },
+              {"type": "null"}
+            ]
+          },
+          "regionUrl": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "The organization's region URL from `find_organizations`, e.g. `https://us.sentry.io`. Omit for self-hosted Sentry."
+              },
+              {"type": "null"}
+            ]
+          },
+          "limit": {
+            "default": 50,
+            "description": "Maximum events to return.",
+            "type": "number",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "fresh": {"description": "Bypass cached reads.", "type": "boolean"}
+        }
+      },
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": true},
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "query": {"type": "string"},
+          "executedSearch": {
+            "type": "object",
+            "properties": {
+              "issueId": {"type": "string"},
+              "query": {"type": "string"},
+              "timeRange": {
+                "type": "object",
+                "properties": {
+                  "statsPeriod": {"type": ["string", "null"]},
+                  "start": {"type": ["string", "null"]},
+                  "end": {"type": ["string", "null"]}
+                },
+                "required": ["statsPeriod", "start", "end"]
+              }
+            },
+            "required": ["issueId", "query", "timeRange"]
+          },
+          "url": {"type": "string", "description": "Opens these results in Sentry."},
+          "issueUrl": {"type": "string"},
+          "presentationHint": {"type": "string"},
+          "notes": {"type": "array", "items": {"type": "string"}},
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {"type": "string"},
+                "url": {"type": "string"},
+                "eventType": {"type": ["string", "null"]},
+                "title": {"type": ["string", "null"]},
+                "message": {"type": ["string", "null"]},
+                "culprit": {"type": ["string", "null"]},
+                "location": {"type": ["string", "null"]},
+                "platform": {"type": ["string", "null"]},
+                "dateCreated": {"type": ["string", "null"]},
+                "user": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {"type": ["string", "null"]},
+                        "email": {"type": ["string", "null"]},
+                        "username": {"type": ["string", "null"]},
+                        "name": {"type": ["string", "null"]},
+                        "ipAddress": {"type": ["string", "null"]},
+                        "geo": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "countryCode": {"type": ["string", "null"]},
+                                "city": {"type": ["string", "null"]},
+                                "region": {"type": ["string", "null"]}
+                              },
+                              "required": ["countryCode", "city", "region"]
+                            },
+                            {"type": "null"}
+                          ]
+                        }
+                      },
+                      "required": ["id", "email", "username", "name", "ipAddress", "geo"]
+                    },
+                    {"type": "null"}
+                  ]
+                },
+                "tags": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {"key": {"type": "string"}, "value": {"type": "string"}},
+                    "required": ["key", "value"]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "url",
+                "eventType",
+                "title",
+                "message",
+                "culprit",
+                "location",
+                "platform",
+                "dateCreated",
+                "user",
+                "tags"
+              ]
+            },
+            "description": "Newest first; the issue events endpoint has no sort."
+          },
+          "suggestedActions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {"type": "string", "const": "tool_call"},
+                "toolName": {"type": "string"},
+                "arguments": {
+                  "type": "object",
+                  "propertyNames": {"type": "string"},
+                  "additionalProperties": {}
+                },
+                "reason": {"type": "string"}
+              },
+              "required": ["type", "toolName", "arguments", "reason"]
+            }
+          }
+        },
+        "required": [
+          "query",
+          "executedSearch",
+          "url",
+          "issueUrl",
+          "presentationHint",
+          "notes",
+          "events",
+          "suggestedActions"
+        ]
+      }
+    },
+    {
+      "name": "find_dropped_events",
+      "title": "Find Dropped Events",
+      "description": "Find events Sentry dropped before storing them (SDK sampling, filters, rate limits, quota, spike protection), as dropped and accepted volume over time by outcome and reason. Each drop is tagged intentional (sampling, filters) or unintentional (quota, abuse). Use it to explain flat, low, or missing data that searches, charts, and dashboards cannot show; no drops means the data is complete.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "organizationSlug": {
+            "type": "string",
+            "description": "The organization slug, from `find_organizations`. In `org/project` notation, the part before the slash."
+          },
+          "regionUrl": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "The organization's region URL from `find_organizations`, e.g. `https://us.sentry.io`. Omit for self-hosted Sentry."
+              },
+              {"type": "null"}
+            ]
+          },
+          "dataset": {
+            "default": "spans",
+            "type": "string",
+            "enum": ["spans", "logs", "metrics", "errors"],
+            "description": "Data type to report drops for."
+          },
+          "projectSlug": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "The project slug. In `org/project` notation, the part after the slash."
+              },
+              {"type": "null"}
+            ]
+          },
+          "statsPeriod": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Relative time range such as 24h or 7d. Do not combine with start and end."
+              },
+              {"type": "null"}
+            ]
+          },
+          "start": {
+            "default": null,
+            "anyOf": [
+              {"type": "string", "description": "Absolute start, ISO 8601; requires end."},
+              {"type": "null"}
+            ]
+          },
+          "end": {
+            "default": null,
+            "anyOf": [
+              {"type": "string", "description": "Absolute end, ISO 8601; requires start."},
+              {"type": "null"}
+            ]
+          },
+          "interval": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Bucket size such as 1h or 1d, at most 1d. Omit to let Sentry pick."
+              },
+              {"type": "null"}
+            ]
+          },
+          "outcome": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "rate_limited",
+                  "filtered",
+                  "invalid",
+                  "abuse",
+                  "client_discard",
+                  "cardinality_limited"
+                ],
+                "description": "Only count drops of this kind; accepted volume is always returned in full."
+              },
+              {"type": "null"}
+            ]
+          },
+          "reason": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Only count drops with this sub-cause of an outcome, such as key_quota, sample_rate, or spike_protection."
+              },
+              {"type": "null"}
+            ]
+          },
+          "fresh": {"description": "Bypass cached reads.", "type": "boolean"}
+        }
+      },
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": true},
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "dataset": {"type": "string"},
+          "interval": {"type": "number"},
+          "droppedEvents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "outcome": {"type": "string"},
+                "reason": {"type": "string"},
+                "category": {"type": "string"},
+                "start": {"type": "number"},
+                "end": {"type": "number"},
+                "count": {"type": "number"},
+                "tags": {"default": [], "type": "array", "items": {"type": "string"}}
+              },
+              "required": ["outcome", "reason", "category", "start", "end", "count", "tags"]
+            }
+          },
+          "acceptedEvents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "outcome": {"type": "string"},
+                "reason": {"type": "string"},
+                "category": {"type": "string"},
+                "start": {"type": "number"},
+                "end": {"type": "number"},
+                "count": {"type": "number"},
+                "tags": {"default": [], "type": "array", "items": {"type": "string"}}
+              },
+              "required": ["outcome", "reason", "category", "start", "end", "count", "tags"]
+            }
+          }
+        },
+        "required": ["dataset", "interval", "droppedEvents", "acceptedEvents"]
+      }
+    },
+    {
+      "name": "get_sentry_mcp_info",
+      "title": "Get Sentry MCP Info",
+      "description": "Get the version and details of the running Sentry MCP server, e.g. to check compatibility with a skill or integration.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {}
+      },
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": false},
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {"version": {"type": "string", "description": "The Sentry MCP server version."}},
+        "required": ["version"]
+      }
+    }
+  ]
+}

@@ -10,6 +10,7 @@ from unittest.mock import patch
 from runbox.config import Error
 from runbox.sessions import (
     Prepared,
+    duration,
     dynamic_environment,
     prepare,
     safe_output,
@@ -97,6 +98,25 @@ class SessionsTests(unittest.TestCase):
             ):
                 raise RuntimeError("before start")
         self.assertEqual(calls[-1], ["revoke", self.session["id"]])
+
+    def test_explicit_worker_ttl_can_extend_to_24_hours(self):
+        worker = self.profile["session"]["worker"]
+        worker["ttl"] = "24h"
+        self.session["expiresAt"] = (
+            datetime.now(timezone.utc) + timedelta(hours=24)
+        ).isoformat()
+        with patch("runbox.sessions._native", return_value=json.dumps(self.session)) as native:
+            with prepare(self.profile, self.runtime, ["gradlab", "experiment", "launch"]) as session:
+                self.assertIn("--ttl=24h", native.call_args.args[2])
+                with patch.dict(os.environ, session.environment, clear=True):
+                    self.assertEqual(dynamic_environment(self.profile), session.environment)
+                session.mark_started()
+        native.assert_called_once()
+        worker["ttl"] = "25h"
+        with self.assertRaisesRegex(Error, "duration exceeds its bound"):
+            validate(self.profile["session"])
+        with self.assertRaisesRegex(Error, "duration exceeds its bound"):
+            duration("24h")
 
     def test_nonadmitting_commands_create_no_worker(self):
         with patch("runbox.sessions._native") as native:

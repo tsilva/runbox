@@ -12,7 +12,7 @@ from .config import Error, Loader, fields, require
 def unique_fields(pairs):
     result = {}
     for key, value in pairs:
-        require(key not in result, "Duplicate Sentry reader setting")
+        require(key not in result, "Duplicate Sentry setting")
         result[key] = value
     return result
 
@@ -26,11 +26,11 @@ def sentry_settings():
         path = regular(parent / "sentry-reader.json", private=True)
         with path.open("rb") as stream:
             data = stream.read(4097)
-        require(len(data) <= 4096, "Sentry reader settings exceed size limit")
+        require(len(data) <= 4096, "Sentry account settings exceed size limit")
         value = json.loads(data, object_pairs_hook=unique_fields)
     except (OSError, UnicodeError, json.JSONDecodeError):
         raise Error(
-            "Set up owner-only ~/.config/runbox/sentry-reader.json for sentry-reader@1"
+            "Set up owner-only ~/.config/runbox/sentry-reader.json for Sentry templates"
         ) from None
     return fields(
         value,
@@ -47,12 +47,19 @@ def sentry_settings():
 
 def expand(declaration):
     fields(declaration, ("uses", "with"))
+    template = declaration["uses"]
     require(
-        declaration["uses"] == "sentry-reader@1", "Unknown built-in profile template"
+        template in ("sentry-reader@1", "sentry-writer@1"),
+        "Unknown built-in profile template",
     )
+    reader = template == "sentry-reader@1"
     values = fields(
         declaration["with"],
-        ("sentry_project", "vault_bundle", "infisical_source_project", "pinned_files"),
+        (
+            "sentry_project",
+            "vault_bundle",
+            *(("infisical_source_project", "pinned_files") if reader else ()),
+        ),
     )
     saved = sentry_settings()
     for slug in (saved["sentry_org"], values["sentry_project"]):
@@ -61,13 +68,8 @@ def expand(declaration):
             and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", slug),
             "Invalid Sentry organization or project",
         )
-    pinned = values["pinned_files"]
-    require(
-        isinstance(pinned, list) and "scripts/sentry-issues.mjs" in pinned,
-        "Include scripts/sentry-issues.mjs in pinned_files",
-    )
     path = files(__package__).joinpath(
-        "resources", "templates", "sentry-reader-v1.yaml"
+        "resources", "templates", template.replace("@", "-v") + ".yaml"
     )
     profile = yaml.load(path.read_text(encoding="utf-8"), Loader=Loader)
     profile["provider"].update(
@@ -77,15 +79,21 @@ def expand(declaration):
             "access-bundle": values["vault_bundle"],
         }
     )
-    profile["provider"]["source"].update(
-        {
-            "project-id": values["infisical_source_project"],
-            "environment": saved["source_environment"],
-            "secret-path": saved["source_path"],
-        }
-    )
+    if reader:
+        pinned = values["pinned_files"]
+        require(
+            isinstance(pinned, list) and "scripts/sentry-issues.mjs" in pinned,
+            "Include scripts/sentry-issues.mjs in pinned_files",
+        )
+        profile["provider"]["source"].update(
+            {
+                "project-id": values["infisical_source_project"],
+                "environment": saved["source_environment"],
+                "secret-path": saved["source_path"],
+            }
+        )
+        profile["execution"]["integrity"] = {"files": pinned}
     profile["session"]["proxy"] = saved["vault_proxy"]
     profile["environment"]["SENTRY_ORG"] = saved["sentry_org"]
     profile["environment"]["SENTRY_PROJECT"] = values["sentry_project"]
-    profile["execution"]["integrity"] = {"files": pinned}
     return profile

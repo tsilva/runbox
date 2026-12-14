@@ -1,0 +1,30 @@
+provider:
+  type: infisical
+  no-mcp-servers: true
+session:
+  ttl: 5m
+environment:
+  SENTRY_VAULT_TRANSPORT: agent-vault
+  SENTRY_AUTH_TOKEN: sentry_write_public_placeholder
+execution:
+  sandbox: macos-command
+  command: sentry-issue-write
+  explicit-profile: true
+  argv: ['{node}', --use-env-proxy, '{release}/resources/sentry-writer.mjs', write]
+  probe-argv: ['{node}', --use-env-proxy, '{release}/resources/sentry-writer.mjs', check]
+  arguments:
+    - [{pattern: '[A-Z0-9_-]{3,98}'}, status, resolved]
+    - [{pattern: '[A-Z0-9_-]{3,98}'}, status, unresolved]
+    - [{pattern: '[A-Z0-9_-]{3,98}'}, status, ignored]
+    - [{pattern: '[A-Z0-9_-]{3,98}'}, assign, {pattern: 'user:[1-9][0-9]{0,19}'}]
+    - [{pattern: '[A-Z0-9_-]{3,98}'}, assign, {pattern: 'team:[1-9][0-9]{0,19}'}]
+  integrity:
+    files: []
+  permissions:
+    read:
+      - directory: '{node-root}'
+      - file: '{ca-file}'
+      - directory: '{release}/resources'
+    write: []
+    deny-all-writes: true
+    execute: ['{node}']

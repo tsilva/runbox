@@ -9,7 +9,10 @@ uv --no-config run --locked --exclude-newer '24 hours' python scripts/build.py
 The dependency lock excludes packages newer than 24 hours. The archive bundles
 the locked pure-Python PyYAML implementation and license, with fixed ZIP timestamps
 for reproducibility. A second build must produce identical archive/policy hashes.
-Install only a reviewed build; checksums detect drift, not source authenticity.
+Install a reviewed build with `scripts/install.py --python /absolute/reviewed/python`.
+Use `--no-activate` to install a protected release for a single profile approval
+while keeping the default launcher in place. Checksums detect drift, not source
+authenticity.
 
 To include the public-configuration mode's actual Vite client check, set
 `RUNBOX_TEST_VITE_ENTRY` to the absolute `dist/node/index.js` path in an existing
@@ -48,6 +51,25 @@ Node adapters and filesystem/network denials. Service, worker-session, command-l
 and input/output tests must verify failure cleanup and pre-authentication refusals,
 not only valid metadata. Never install dependencies into a consumer merely to
 test an unchanged application; record missing or stale baseline environments.
+
+The shared stdio MCP proxy in `runbox/resources/mcp-proxy.py` uses the protected
+`sentry-mcp.json` or `waxon-mcp.json` selected by the approved launch profile.
+Each JSON file contains the local tool catalog and argument policy. Give the
+profile read access to its selected JSON and the proxy script. The release pins
+both resources. Keep the public placeholder, HTTPS endpoint, CA and sandbox in
+the approved route.
+
+The approved macOS command profiles route the shared Sentry and Waxon adapters
+through offline initialization, discovery and input validation. An allowed
+tool call starts one scoped session using noninteractive creation on its approved broker,
+forwards the request in the approved sandbox and revokes the session
+afterward. The adapter returns a sign-in-required error for an expired or
+missing login and can serve the next request. The explicit online check uses
+the same noninteractive route and verifies the live contract using discovery
+only. Sentry uses standard-library HTTPS. Waxon uses the reviewed Python MCP
+SDK's Streamable HTTP session and local input schemas.
+When updating either catalog, compare it with the canonical service and exercise
+the actual selected client against synthetic TLS before a live discovery probe.
 
 Runbox is not a secret manager, credential-renewal broker, global process
 interceptor or universal sandbox. Initial generic commands must honor native

@@ -170,6 +170,12 @@ def main(arguments=None):
         "Selected command profile is missing; metadata alone cannot run a command",
     )
     profile = config["profiles"][name]
+    require(
+        opts.action != "run"
+        or opts.profile
+        or not profile["execution"].get("explicit-profile"),
+        "This command requires an explicit --profile",
+    )
     if opts.action == "link":
         from .commands import link
         from .stdin_dispatch import validate as validate_dispatch
@@ -303,6 +309,13 @@ def main(arguments=None):
         return run_public_config(
             root, name, profile, runtime, archive, rest,
             probe=opts.action == "check",
+        )
+    from . import mcp
+
+    if mcp.handles(profile):
+        return mcp.run(
+            root, name, profile, runtime, archive,
+            "probe" if opts.action == "check" else "run", rest, opts.workspace,
         )
     if opts.action == "run" and "renewal" in profile["session"]:
         from .renewal import execute_renewing

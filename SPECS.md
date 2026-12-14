@@ -7,7 +7,11 @@ repository file, `.runbox.yaml`. It replaces duplicated repository credential
 launchers progressively, beginning with the local archived Repologogen checkout.
 Existing consumers remain installed and unchanged until individually migrated.
 
-Infisical Agent Vault is the initial provider. Translate approved options into
+Runvault is the default broker for new proxy profiles. Explicit Infisical Agent
+Vault profiles and previously approved releases retain their reviewed routes.
+Only a reviewed host runtime may select an executable, issuer socket and CA.
+An unavailable broker must fail closed. Migrate the GradLab allocation status
+reader first, preserving independent worker admission and direct R2 access. Translate approved options into
 native CLI arguments without maintaining another native YAML file. Retain source
 metadata without retrieving secret values. Provider adapters and execution
 policies remain separate so another provider or sandbox can be added later.
@@ -123,6 +127,24 @@ composition. Offline checks do not fetch; online checks read and validate only
 the declared settings and report safe counts. Application commands remain
 independent of Runbox. Existing credential-proxy routes retain their policies.
 
+## Desktop MCP proxy
+
+Sentry and Waxon use one Runbox MCP proxy implementation with separate reviewed
+service configurations and credential scopes. Each configuration supplies a
+tool catalog and local argument rules. Startup, discovery and locally rejected
+calls run offline without requesting an Infisical session.
+
+An allowed call requests a scoped session from its approved broker without interactive login,
+connects only to the selected upstream, verifies its live tool contract and
+forwards the call once. Runbox revokes its session when the call completes.
+An expired or missing login returns a sign-in-required error. The adapter
+remains available for local discovery and a subsequent explicit tool call.
+Sentry keeps its tool, region and issue-status restrictions. Waxon keeps its
+reviewed tool allowlist and input schemas.
+
+The explicit online check may initialize and list tools to verify the deployed
+contract. It performs no upstream tool calls.
+
 ## Bundled profile templates
 
 A profile may use `uses` and `with` to select `sentry-reader@1` directly in
@@ -132,8 +154,14 @@ Each operator supplies their own protected account metadata on the host.
 Approval binds the resolved policy as well as the YAML and release. Inline
 profiles keep their existing approval format. Remote templates remain deferred.
 
+A separate `sentry-writer@1` profile uses a dedicated Agent Vault credential and
+requires explicit profile selection. It verifies one issue belongs to the selected
+project before sending a status or assignment update for that issue alone. It uses
+a fixed read-only online check and never retries a write. Reader profiles retain
+their read-only access.
+
 ## Deferred
 
-Additional secret providers and new sandbox engines remain future extensions.
+Additional secret stores behind Runvault and new sandbox engines remain future extensions.
 Unsupported transports need compatibility review and must fail explicitly without
 raw-key injection or broadened permissions.

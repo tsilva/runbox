@@ -71,6 +71,19 @@ class OwnedLeaseTests(unittest.TestCase):
         self.assertIn("--ttl=8h", arguments)
         self.assertIn("--access-bundle=b", arguments)
 
+    def test_browser_free_cleanup_uses_only_the_session_capability(self):
+        invalid = {**self.value, "expiresAt": "bad-date"}
+        with patch(
+            "runbox.sessions._native", side_effect=[json.dumps(invalid), ""]
+        ) as native:
+            with self.assertRaisesRegex(ValueError, "diagnostics withheld"):
+                Infisical.create_lease(
+                    self.profile, self.runtime, allow_identity_cleanup=False
+                )
+            cleanup = native.call_args_list[-1]
+            self.assertEqual(cleanup.args[2], ["revoke"])
+            self.assertEqual(cleanup.kwargs["token"], self.value["token"])
+
     def test_failed_creation_cleanup_reports_only_finite_bound(self):
         invalid = {**self.value, "token": "invalid-private-value"}
         output = io.StringIO()

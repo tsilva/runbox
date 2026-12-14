@@ -9,6 +9,17 @@ from uuid import UUID
 from .config import require
 
 
+def native_prefix(provider, runtime):
+    if provider.get("type") == "runvault":
+        require("infisical" not in runtime, "Ambiguous Runvault runtime")
+        return [runtime["runvault"], "--socket=" + runtime["runvault-socket"]]
+    require("runvault" not in runtime, "Unexpected Runvault runtime")
+    return [
+        runtime["infisical"],
+        *(["--profile=" + provider["login-profile"]] if "login-profile" in provider else []),
+    ]
+
+
 class Infisical:
     @staticmethod
     def native_config(profile):
@@ -22,12 +33,7 @@ class Infisical:
     def command(profile, runtime, child, *, existing_session=False):
         provider, session = profile["provider"], profile["session"]
         return [
-            runtime["infisical"],
-            *(
-                ["--profile=" + provider["login-profile"]]
-                if "login-profile" in provider
-                else []
-            ),
+            *native_prefix(provider, runtime),
             "agent-vault",
             "run",
             "--domain=" + provider["instance"],
@@ -42,6 +48,7 @@ class Infisical:
             ),
             "--proxy=" + session["proxy"],
             "--ca-fingerprint=" + runtime["ca-fingerprint"],
+            *(["--ca-file=" + runtime["ca-file"]] if provider.get("type") == "runvault" else []),
             "--no-ca-trust",
             "--silent",
             "--telemetry=false",
@@ -52,10 +59,10 @@ class Infisical:
         ]
 
     @staticmethod
-    def create_lease(profile, runtime):
-        from .sessions import _native, duration, expiry
+    def create_lease(profile, runtime, *, timeout=65, allow_identity_cleanup=True):
+        from .sessions import LoginRequired, _native, duration, expiry
 
-        identifier = None
+        identifier = token = None
         try:
             value = json.loads(
                 _native(
@@ -69,27 +76,39 @@ class Infisical:
                         "-o",
                         "json",
                     ],
+                    timeout=timeout,
                 )
             )
             candidate = value["id"]
             require(str(UUID(candidate)) == candidate, "Invalid owned session identity")
             identifier = candidate
+            candidate_token = value["token"]
             require(
-                isinstance(value["token"], str)
-                and re.fullmatch(r"agv_[A-Za-z0-9_.-]+", value["token"]),
+                isinstance(candidate_token, str)
+                and re.fullmatch(r"agv_[A-Za-z0-9_.-]+", candidate_token),
                 "Invalid owned session capability",
             )
+            token = candidate_token
             expiry(value["expiresAt"], duration(profile["session"]["ttl"]))
             return {key: value[key] for key in ("id", "token", "expiresAt")}
-        except BaseException:
+        except BaseException as exc:
             if identifier:
                 try:
-                    Infisical.revoke_lease(profile, runtime, identifier)
+                    if allow_identity_cleanup:
+                        Infisical.revoke_lease(profile, runtime, identifier)
+                    elif token:
+                        Infisical.revoke_lease(
+                            profile, runtime, identifier, token=token, timeout=timeout
+                        )
+                    else:
+                        raise ValueError("Missing validated session capability")
                 except Exception:
                     print(
                         "Session cleanup could not be verified; finite expiry still applies",
                         file=sys.stderr,
                     )
+            if isinstance(exc, LoginRequired) or not isinstance(exc, Exception):
+                raise
             raise ValueError(
                 "Owned session creation failed; private diagnostics withheld"
             ) from None
@@ -108,11 +127,16 @@ class Infisical:
         return {"INFISICAL_AGENT_VAULT_SESSION_TOKEN": lease["token"]}
 
     @staticmethod
-    def revoke_lease(profile, runtime, identifier):
+    def revoke_lease(profile, runtime, identifier, *, timeout=65, token=None):
         from .sessions import _native
 
         require(str(UUID(identifier)) == identifier, "Invalid owned session identity")
-        _native(profile, runtime, ["revoke", identifier])
+        arguments = ["revoke"] if token is not None else ["revoke", identifier]
+        _native(profile, runtime, arguments, timeout=timeout, token=token)
 
 
-PROVIDERS = {"infisical": Infisical, "infisical-public-config": Infisical}
+class Runvault(Infisical):
+    """The local broker implements the finite Agent Vault session contract."""
+
+
+PROVIDERS = {"runvault": Runvault, "infisical": Infisical, "infisical-public-config": Infisical}
