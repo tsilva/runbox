@@ -29,6 +29,32 @@ checks exact installed Node package versions against the app manifest before run
 `workspace` must name a staging directory under `.internal/`. A staging override
 must remain beneath that approved root. Staging HOME is isolated there.
 
+## Read-only Hugging Face downloads
+
+The [download client](../examples/huggingface-download/download.py) and
+[example profile](../examples/huggingface-download/profile.yaml) use a dedicated
+Runvault `hugging-face-read` policy with `pinned_downloads` enabled. Install
+the reviewed script and the profile as `.runbox.yaml` in a private service
+directory. Bind the existing read-only source, owner, session and broker
+identities, pin the issuer, CA, registration, policy and Python runtime,
+and run the normal offline and online checks. Only the pinned proxy can
+reach the Hub. This command has no upload or local token mode.
+
+```sh
+runbox --repo "$SERVICE" --profile huggingface-download run \
+  --workspace "$SERVICE/.internal/downloads/$JOB" -- hf download \
+  "$OWNER/$REPOSITORY" "$FILE" --repo-type dataset --revision "$COMMIT"
+```
+
+Choose a fresh workspace for every retrieval. Supply a model or dataset,
+one relative file with simple ASCII path components and the full lowercase
+commit SHA. The client checks the Hub repository, revision and byte size.
+It verifies the LFS SHA-256 or regular Git blob ID and atomically links
+the completed file under its SHA-256 without replacing an existing file.
+The receipt identifies the revision, digest, byte size and output path.
+The metadata limit is 8 MiB and the file limit is 16 GiB. Keep the receipt
+with private evidence and remove disposable staging files after verification.
+
 ## macOS policies
 
 `macos-staging` retains the original fixed Python console-entrypoint workflow:

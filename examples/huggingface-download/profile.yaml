@@ -1,0 +1,47 @@
+version: 1
+default: huggingface-download
+profiles:
+  huggingface-download:
+    provider:
+      type: runvault
+      instance: https://app.infisical.com
+      project-id: 00000000-0000-4000-8000-000000000001
+      access-bundle: local-huggingface-download
+      source:
+        project-id: 00000000-0000-4000-8000-000000000002
+        environment: prod
+        secret-path: /example/huggingface
+    session:
+      ttl: 30m
+      proxy: 127.0.0.1:18468
+    environment:
+      HF_TOKEN: huggingface_read_proxy_placeholder
+      HF_DOWNLOAD_OWNER: example
+    execution:
+      sandbox: macos-command
+      command: hf
+      arguments: any
+      workspace: .internal/downloads
+      cwd: workspace
+      argv: ['{python}', -I, -S, -B, '{release}/runbox.pyz', --command-child, download.py]
+      probe-argv: ['{python}', -I, -S, -B, '{release}/runbox.pyz', --command-child]
+      integrity:
+        files: [download.py]
+      permissions:
+        read:
+          - directory: '{python-root}'
+          - file: '{repo}/download.py'
+          - file: '{release}/runbox.pyz'
+          - file: '{ca-file}'
+          - directory: '{workspace}'
+        write:
+          - file: /dev/null
+          - directory: '{workspace}'
+        execute:
+          - '{python}'
+          - '{python-real}'
+        deny-all-writes: true
+      client:
+        type: python
+        script: download.py
+        probe-arguments: [check]
