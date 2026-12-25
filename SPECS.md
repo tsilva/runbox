@@ -2,58 +2,61 @@
 
 ## Accepted scope
 
-Runbox is a separate provider-neutral runner, named `runbox`, with one maintained
-repository file, `.runbox.yaml`. It replaces duplicated repository credential
-launchers progressively, beginning with the local archived Repologogen checkout.
-Existing consumers remain installed and unchanged until individually migrated.
+Runbox is an optional, provider-neutral runner named `runbox`. Keep one
+maintained repository file, `.runbox.yaml`. Agents read it and invoke reviewed
+profiles externally for agent-operated secret access. Ordinary application
+commands, package scripts and end-user setup must work without Runbox. Keep
+domain logic in the application and only essential agent routing and security
+guidance in consumer docs.
 
 Runvault is the default broker for new proxy profiles. Explicit Infisical Agent
 Vault profiles and previously approved releases retain their reviewed routes.
 Only a reviewed host runtime may select an executable, issuer socket and CA.
-An unavailable broker must fail closed. Migrate the GradLab allocation status
-reader first, preserving independent worker admission and direct R2 access. Translate approved options into
-native CLI arguments without maintaining another native YAML file. Retain source
-metadata without retrieving secret values. Provider adapters and execution
-policies remain separate so another provider or sandbox can be added later.
+An unavailable broker must fail closed. Keep provider adapters independent
+of execution policies. Translate approved options into native CLI arguments
+without a second native YAML file. Retain source metadata without retrieving
+secret values.
 
 Ordinary commands use placeholders, scoped process-local proxy sessions, a
-pinned instance and CA, bounded TTL and native revocation. They never renew keys,
-fetch raw credentials or widen service permissions. The renewal broker remains a separate privileged component while consuming the
-same Runbox configuration; it must preserve its registered scope and schedules. Repository configuration cannot approve itself; trusted local
-approval binds configuration, runtime and relevant source integrity.
+pinned instance and CA, bounded TTL and native revocation. They never renew
+keys, fetch raw credentials or widen service permissions. The separate
+privileged renewal broker consumes the same configuration and preserves its
+registered scope and schedules. Trusted local approval binds configuration,
+runtime and relevant source integrity. Repository configuration cannot
+approve itself.
 
-Preserve Repologogen's existing service scope, Python command, macOS sandbox,
-staging-only writes and credential-read/egress restrictions. Keep its GitHub
-repository archived and retain its deprecation notice. Verify with synthetic
-actual-client requests, application tests and a bounded read-only live check;
-do not submit real inference or personal data for migration testing.
+An explicit neutral executor may isolate authenticated API calls in workflows
+that also collect public data. Keep payloads in bounded pipes. Enforce the
+selected account, routes and existing domain write boundaries before forwarding.
+Applications must never discover a personal runner or executor automatically.
 
 ## Fleet migration
 
-Migrate every previously configured repository and local service setup to Runbox.
-The maintained inventory determines completion. Consolidate native and broker
-Infisical YAML into `.runbox.yaml`; leave no `.infisical.yaml` or
-`.infisical.*.yaml` files in the maintained fleet. Replace duplicated credential
-launch wrappers with shared Runbox capabilities and verify each established route
-without weakening scopes or protections. Preserve concurrent work and existing
-credential-renewal behavior. Previously unavailable upstream access remains an
-explicit limitation, never a reason for fallback.
+Follow the [migration guide](docs/migration.md) for pilot boundaries, order and
+verification. Inventory every configured repository and local service, including
+active secret access beyond the original inventory. Preserve existing consumers
+until their own cutover. Replace duplicate credential wrappers with Runbox
+without weakening service scope or protections. Consolidate native and broker
+configuration in `.runbox.yaml`. The maintained inventory determines completion.
+No `.infisical.yaml` or `.infisical.*.yaml` may remain in scope.
 
-Runbox invocation belongs outside ordinary application/package commands. Agents
-read each root configuration and use its declared command profiles. Explicit
-neutral executor inputs may be supplied externally; applications must not
-automatically discover a personal runner or require it for normal operation.
+Exclude archived repositories unless the owner currently authorizes a named
+operation. Keep them archived. Hosted CI and production secret injection are
+outside this migration. Discuss any expansion with the owner first.
 
-Keep active applications, scheduled jobs and admitted remote workloads running.
-Preserve their reviewed session lifetimes and ownership; controller cleanup must
-not revoke an already admitted detached worker. Command compatibility can use
-links to the shared runner with owner-reviewed metadata, without copied wrapper code.
+Protect concurrent work, active applications, scheduled jobs, reviewed session
+lifetimes and remote workloads. Controller cleanup must never revoke an admitted
+detached worker. Preserve trusted provisioning, renewal, Git authentication and
+managed SSH policies. Compatibility links may use owner-reviewed metadata
+without copying wrapper code.
 
-Runbox is optional personal agent tooling. Normal repository commands and
-end-user setup must work without it. Remove obsolete agent-specific launch
-instructions from consumer docs; retain only essential routing/security guidance
-and necessary integration hooks. Do not replace domain-specific application logic
-with launcher machinery. Archived repositories remain archived.
+Verify each route's source, scope, actual client, activation and bounded
+read-only online access. Metadata or preparation alone cannot establish
+coverage. Report unsupported transports, unavailable upstreams and missing
+authorization explicitly. Never fall back to raw credentials, alternate logins
+or automatic trust renewal.
+
+## Profile safeguards
 
 Every configured profile has a bounded read-only online service check. Adding a
 check must preserve ordinary command behavior, scopes, required sandboxes and
@@ -69,28 +72,6 @@ loopback signing adapters with placeholder-only SDK credentials. They perform
 only fixed HEAD requests, never object listing, content reads, writes, source
 discovery or retries. Adapter scope, actual-client write compatibility and live
 activation remain separate verification requirements.
-
-## Complete secret-access coverage
-
-Find remaining active secret-access usages across repositories and local agent
-and service setups, including usages outside the original migration inventory.
-Agent-operated secret injection must use Runbox externally through declared,
-reviewed profiles. Normal application commands remain independent of Runbox.
-Hosted CI and production secret injection are outside this migration; discuss
-that separate expansion with the owner before working on it.
-
-Verify discovered usages individually: source and scope mapping, actual-client
-compatibility, explicit activation and bounded read-only online access. Preparation
-or metadata alone does not establish working coverage. Unsupported transports and
-missing authorization remain explicit gaps; never hide them with raw credentials,
-alternate logins or automatic trust renewal. Preserve separate trusted provisioning,
-renewal, Git authentication and managed SSH policies. Exclude archived repositories
-unless the owner currently authorizes a named archived operation.
-
-For workflows combining public collection and authenticated API calls, explicit
-neutral executors may isolate only those API calls in Runbox. Keep payloads in
-bounded pipes and enforce the selected account, routes and existing domain write
-boundaries before forwarding. Ordinary commands must not discover the executor.
 
 ## Renewable daemon sessions
 
@@ -108,7 +89,7 @@ detached workers retain their separate admission and ownership rules.
 System sleep must not extend a lease's local expiry or postpone renewal past
 its server expiry. Either elapsed-time or wall-clock bounds can shorten access.
 
-## Browser-public configuration — 17 November 2026
+## Browser-public configuration
 
 An explicitly selected `infisical-public-config` mode may retrieve named
 browser-public settings from an approved Secret Manager source and supply them

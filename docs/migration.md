@@ -39,7 +39,20 @@ a controlled restart of that broker only. Never stop shared jobs as per-task
 cleanup. Immutable active workload snapshots remain provenance until their owner
 can retire them safely; maintained source and new invocations use Runbox.
 
+## Runvault rollout
+
+Migrate GradLab’s allocation status reader first when adopting Runvault.
+Preserve separate worker admission and direct R2 access. Verify the reader
+independently before switching a consumer.
+
 ## Repologogen pilot
+
+This archived pilot records the original launcher migration. Preserve the
+deprecation notice and archive status. Any further work requires current owner
+authorization naming the repository and operation. Retain staging-only writes
+and restrictions on credential reads and egress. Use synthetic actual-client
+requests, application tests and a bounded read-only live check. Never submit
+real inference or personal data for migration testing.
 
 The first pilot is the local checkout of archived Repologogen. It retains the
 existing dedicated AgentBridge bundle, two exact model/chat routes, public
